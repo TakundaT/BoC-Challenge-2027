@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 
 
-def load_data(file_name: str = "sample_ccui_data.csv") -> pd.DataFrame:
+def load_data(file_name: str = "CES_DEMOGRAPHICS.CSV") -> pd.DataFrame:
     base = Path(__file__).resolve().parents[1]
     file_path = base / "data" / "raw" / file_name
 

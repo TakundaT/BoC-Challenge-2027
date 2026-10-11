@@ -33,6 +33,12 @@ CCUI_Z_COLS = [
     "epu_z",
     "search_attention_z",
 ]
+CCUI_WEIGHTS = {
+    "csce_z": 0.50,
+    "epu_z": 0.25,
+    "search_attention_z": 0.25,
+}
+assert abs(sum(CCUI_WEIGHTS.values()) - 1.0) < 1e-9, "CCUI weights must sum to 1"
 
 
 def zscore(series: pd.Series) -> pd.Series:
@@ -117,7 +123,7 @@ def build_ccui(
     out["search_attention_z"] = keyword_z.mean(axis=1)
 
     # Equal weights across the three CCUI components
-    out["ccui_raw"] = out[CCUI_Z_COLS].mean(axis=1)
+    out["ccui_raw"] = sum(w * out[col] for col, w in CCUI_WEIGHTS.items())
     out["ccui"] = minmax_100(out["ccui_raw"])
 
     return out

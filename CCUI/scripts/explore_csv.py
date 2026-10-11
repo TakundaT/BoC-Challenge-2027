@@ -3,6 +3,8 @@ CSV Structure Explorer
 Purpose: Load the BoC survey CSV and display key information about its structure,
 columns, and sample data in a digestible format.
 
+Handles various CSV formats and encoding issues.
+
 Usage:
     python CCUI/scripts/explore_csv.py <path_to_csv>
 
@@ -16,7 +18,7 @@ import pandas as pd
 
 
 def explore_csv(file_path: str) -> None:
-    """Load and summarize CSV structure."""
+    """Load and summarize CSV structure with error handling for messy CSVs."""
     
     file_path = Path(file_path)
     
@@ -31,8 +33,28 @@ def explore_csv(file_path: str) -> None:
     print(f"File: {file_path}")
     print(f"Size: {file_path.stat().st_size / 1024:.1f} KB\n")
     
-    # Load the CSV
-    df = pd.read_csv(file_path)
+    # Try different encoding and parsing strategies
+    encodings = ['utf-8', 'latin-1', 'iso-8859-1', 'cp1252']
+    df = None
+    
+    for encoding in encodings:
+        try:
+            print(f"Trying encoding: {encoding}...")
+            # Try with error_bad_lines=False to skip problematic rows
+            df = pd.read_csv(file_path, encoding=encoding, on_bad_lines='skip')
+            print(f"✓ Successfully loaded with {encoding} encoding\n")
+            break
+        except Exception as e:
+            print(f"✗ Failed with {encoding}: {str(e)[:50]}...\n")
+            continue
+    
+    if df is None:
+        print("\nError: Could not parse the CSV with standard methods.")
+        print("The file may have formatting issues. Try:")
+        print("1. Open the file in VS Code as text (right-click → Open With → Text Editor)")
+        print("2. Check the first 10 lines to see the structure")
+        print("3. Look for headers, delimiters (comma vs semicolon), and encoding issues")
+        sys.exit(1)
     
     # Basic info
     print(f"Rows: {len(df)}")
@@ -45,7 +67,7 @@ def explore_csv(file_path: str) -> None:
     for i, col in enumerate(df.columns, 1):
         dtype = df[col].dtype
         non_null = df[col].notna().sum()
-        print(f"{i:2d}. {col:40s} | {str(dtype):15s} | {non_null:5d} non-null")
+        print(f"{i:2d}. {col:50s} | {str(dtype):15s} | {non_null:5d} non-null")
     
     # Sample data
     print(f"\n{'='*80}")
@@ -57,7 +79,7 @@ def explore_csv(file_path: str) -> None:
     print(f"\n{'='*80}")
     print("DATE/TIME INFORMATION")
     print(f"{'='*80}\n")
-    date_cols = [col for col in df.columns if 'date' in col.lower() or 'quarter' in col.lower() or 'time' in col.lower()]
+    date_cols = [col for col in df.columns if 'date' in col.lower() or 'quarter' in col.lower() or 'time' in col.lower() or 'period' in col.lower()]
     if date_cols:
         print(f"Potential date columns: {date_cols}")
         for col in date_cols:
@@ -81,9 +103,9 @@ def explore_csv(file_path: str) -> None:
     print(f"\n{'='*80}")
     print("SEARCH FOR KEY VARIABLES")
     print(f"{'='*80}\n")
-    keywords = ['inflation', 'uncertainty', 'wage', 'labour', 'turnover', 
+    keywords = ['inflation', 'uncertainty', 'wage', 'labour', 'labor', 'turnover', 
                 'household', 'finance', 'credit', 'house', 'price', 'income',
-                'job', 'employment', 'confidence', 'spending']
+                'job', 'employment', 'confidence', 'spending', 'expect']
     
     matching_cols = {}
     for keyword in keywords:

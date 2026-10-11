@@ -2,17 +2,29 @@ import pandas as pd
 import numpy as np
 
 
-def standardize(series: pd.Series) -> pd.Series:
-    return (series - series.mean()) / series.std(ddof=0)
+def zscore(series: pd.Series) -> pd.Series:
+    """Standardize a series using z-score (mean=0, std=1)."""
+    s = pd.to_numeric(series, errors="coerce")
+    std = s.std(ddof=1)
+    if std == 0 or np.isnan(std):
+        return pd.Series(0, index=s.index)
+    return (s - s.mean()) / std
 
 
 def build_ccui(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Build a simple CCUI-like index using the aggregate BoC survey variables:
-    - inflation_uncertainty
-    - job_loss_expectation
-    - income_expectation
-    - financial_outlook
+    Build CCUI index using aggregate BoC survey variables.
+    
+    Uses 4 components from the BoC Canadian Survey of Consumer Expectations:
+    - inflation_uncertainty (CES_C2_UNCERTAINTY_SHORT_TERM)
+    - job_loss_expectation (CES_C4_LOSE_JOB)
+    - income_expectation (CES_C5_INCOME)
+    - financial_outlook (CES_C15_FUTURE)
+    
+    Formula:
+    - Standardize each component
+    - Average the 4 components equally (0.25 weight each)
+    - Normalize to 0-100 scale where 100 = max uncertainty/risk
     """
     required = [
         "date",
@@ -29,17 +41,28 @@ def build_ccui(df: pd.DataFrame) -> pd.DataFrame:
     out = df[required].copy()
     out = out.sort_values("date").reset_index(drop=True)
 
-    out["inflation_uncertainty_z"] = standardize(out["inflation_uncertainty"])
-    out["job_loss_expectation_z"] = standardize(out["job_loss_expectation"])
-    out["income_expectation_z"] = standardize(out["income_expectation"])
-    out["financial_outlook_z"] = standardize(out["financial_outlook"])
+    # Standardize each component
+    out["inflation_uncertainty_z"] = zscore(out["inflation_uncertainty"])
+    out["job_loss_expectation_z"] = zscore(out["job_loss_expectation"])
+    out["income_expectation_z"] = zscore(out["income_expectation"])
+    out["financial_outlook_z"] = zscore(out["financial_outlook"])
 
-    out["ccui"] = (
-        out["inflation_uncertainty_z"]
-        + out["job_loss_expectation_z"]
-        + out["income_expectation_z"]
-        + out["financial_outlook_z"]
-    ) / 4
+    # Average the 4 components equally
+    out["ccui_raw"] = (
+        0.25 * out["inflation_uncertainty_z"]
+        + 0.25 * out["job_loss_expectation_z"]
+        + 0.25 * out["income_expectation_z"]
+        + 0.25 * out["financial_outlook_z"]
+    )
+
+    # Normalize to 0-100 scale
+    min_val = out["ccui_raw"].min()
+    max_val = out["ccui_raw"].max()
+
+    if max_val == min_val:
+        out["ccui"] = 50.0
+    else:
+        out["ccui"] = 100 * (out["ccui_raw"] - min_val) / (max_val - min_val)
 
     return out
 
@@ -53,6 +76,10 @@ if __name__ == "__main__":
     cleaned = clean_data(selected)
     ccui = build_ccui(cleaned)
 
-    print(ccui.head())
-    print(ccui.tail())
-    print("\nLatest CCUI value:", ccui["ccui"].iloc[-1])
+    print("\n" + "="*80)
+    print("CCUI INDEX")
+    print("="*80)
+    print(ccui[["date", "ccui_raw", "ccui"]].head(10))
+    print("\n...")
+    print(ccui[["date", "ccui_raw", "ccui"]].tail(10))
+    print(f"\nLatest CCUI: {ccui['ccui'].iloc[-1]:.2f}")

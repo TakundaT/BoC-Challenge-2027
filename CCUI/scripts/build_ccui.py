@@ -110,7 +110,7 @@ def build_ccui(
     out["csce_z"] = zscore(out["csce_raw"])
 
     # Component 2: EPU (higher = more uncertainty)
-    out["epu_z"] = zscore(out["epu_index"])
+    out["epu_z"] = zscore(np.log(out["epu_index"]))
 
     # Component 3: search attention, average of keyword z-scores treated as ONE component
     keyword_z = pd.concat([zscore(out[k]) for k in keyword_cols], axis=1)

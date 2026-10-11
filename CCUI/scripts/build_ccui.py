@@ -19,8 +19,8 @@ def build_ccui(df: pd.DataFrame) -> pd.DataFrame:
     - date
     - inflation_uncertainty
     - job_loss_expectation
-    - income_expectation (sign: inverted, higher income expectations = lower uncertainty)
-    - financial_outlook (sign: inverted, better outlook = lower uncertainty)
+    - income_expectation
+    - financial_outlook
     """
     required = [
         "date",
@@ -36,11 +36,8 @@ def build_ccui(df: pd.DataFrame) -> pd.DataFrame:
 
     out = df[required].copy().sort_values("date").reset_index(drop=True)
 
-    # Standardize components
     out["inflation_uncertainty_z"] = zscore(out["inflation_uncertainty"])
     out["job_loss_expectation_z"] = zscore(out["job_loss_expectation"])
-    
-    # Invert income and financial outlook so higher values = lower uncertainty
     out["income_expectation_z"] = -zscore(out["income_expectation"])
     out["financial_outlook_z"] = -zscore(out["financial_outlook"])
 

@@ -20,7 +20,7 @@ def fetch_google_trends(keywords: list, country: str = "CA", timeframe: str = "2
     
     try:
         print(f"Fetching Google Trends for: {keywords}")
-        pytrends.build_request(kw_list=keywords, cat=0, timeframe=timeframe, geo=country)
+        pytrends.build_payload(kw_list=keywords, cat=0, timeframe=timeframe, geo=country)
         df = pytrends.interest_over_time()
         
         if df.empty:
@@ -59,7 +59,7 @@ def resample_to_quarterly(df: pd.DataFrame, value_cols: list) -> pd.DataFrame:
     return quarterly
 
 
-def save_trends(df: pd.DataFrame, keywords: list, output_dir: str = "CCUI/data/processed") -> None:
+def save_trends(df: pd.DataFrame, keywords: list, output_dir: str = "CCUI/data/raw") -> None:
     """Save Google Trends data to CSV."""
     filename = f"google_trends_{'_'.join([k.replace(' ', '_') for k in keywords])}.csv"
     output_path = Path(output_dir) / filename

@@ -9,7 +9,8 @@ PROCESSED_DIR = Path("CCUI/data/processed")
 EPU_FILE = RAW_DIR / "epu_index.csv"
 TRENDS_FILE = RAW_DIR / "google_trends_recession_inflation_layoffs_mortgage_rates_cost_of_living.csv"
 
-SURVEY_COLS = [
+# --- CSCE Uncertainty Indicator (sub-index built from the survey) -------------
+CSCE_COLS = [
     "inflation_uncertainty",
     "job_loss_expectation",
     "income_expectation",
@@ -17,18 +18,18 @@ SURVEY_COLS = [
 ]
 
 # +1: higher value = more uncertainty, -1: higher value = less uncertainty
-SURVEY_SIGNS = {
+CSCE_SIGNS = {
     "inflation_uncertainty": 1,
     "job_loss_expectation": 1,
     "income_expectation": -1,
     "financial_outlook": -1,
 }
 
-Z_COLS = [
-    "inflation_uncertainty_z",
-    "job_loss_expectation_z",
-    "income_expectation_z",
-    "financial_outlook_z",
+CSCE_Z_COLS = [f"{c}_z" for c in CSCE_COLS]
+
+# --- CCUI components ----------------------------------------------------------
+CCUI_Z_COLS = [
+    "csce_z",
     "epu_z",
     "search_attention_z",
 ]
@@ -43,22 +44,43 @@ def zscore(series: pd.Series) -> pd.Series:
     return (s - s.mean()) / std
 
 
+def minmax_100(series: pd.Series) -> pd.Series:
+    """Rescale a series to 0-100 (min -> 0, max -> 100)."""
+    min_val, max_val = series.min(), series.max()
+    if max_val == min_val:
+        return pd.Series(50.0, index=series.index)
+    return 100 * (series - min_val) / (max_val - min_val)
+
+
 def load_epu(path: Path = EPU_FILE) -> pd.DataFrame:
     df = pd.read_csv(path, parse_dates=["date"])
     return df[["date", "epu_index"]]
 
 
 def load_trends(path: Path = TRENDS_FILE) -> pd.DataFrame:
-    df = pd.read_csv(path, parse_dates=["date"])
-    return df
+    return pd.read_csv(path, parse_dates=["date"])
 
 
-def build_survey_components(survey_df: pd.DataFrame) -> pd.DataFrame:
-    """Product 1: the cleaned survey series (raw values, no standardization)."""
-    missing = [c for c in ["date"] + SURVEY_COLS if c not in survey_df.columns]
+def build_csce_components(survey_df: pd.DataFrame) -> pd.DataFrame:
+    """Product 1: the cleaned CSCE survey series (raw values, no standardization)."""
+    missing = [c for c in ["date"] + CSCE_COLS if c not in survey_df.columns]
     if missing:
         raise ValueError(f"Missing required survey columns: {missing}")
-    return survey_df[["date"] + SURVEY_COLS].sort_values("date").reset_index(drop=True)
+    return survey_df[["date"] + CSCE_COLS].sort_values("date").reset_index(drop=True)
+
+
+def build_csce_indicator(csce_df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Build the CSCE Uncertainty Indicator from the four survey series.
+    Adds standardized (sign-adjusted) components, csce_raw and csce_indicator (0-100).
+    """
+    out = csce_df.copy()
+    for col, sign in CSCE_SIGNS.items():
+        out[f"{col}_z"] = sign * zscore(out[col])
+
+    out["csce_raw"] = out[CSCE_Z_COLS].mean(axis=1)
+    out["csce_indicator"] = minmax_100(out["csce_raw"])
+    return out
 
 
 def build_ccui(
@@ -67,11 +89,13 @@ def build_ccui(
     trends_df: pd.DataFrame,
 ) -> pd.DataFrame:
     """
-    Product 2: the index. Merges survey + EPU + Google Trends on quarter-start
-    date (left join on the survey dates), standardizes each component, and
-    averages them with equal weights.
+    Product 2: the CCUI. Combines three components on quarter-start date
+    (left join on the survey dates), each standardized, with equal weights:
+      1. CSCE Uncertainty Indicator (sub-index from the survey)
+      2. EPU
+      3. Search attention (average of Google Trends keyword z-scores)
     """
-    out = build_survey_components(survey_df)
+    out = build_csce_indicator(build_csce_components(survey_df))
     out["date"] = pd.to_datetime(out["date"])
 
     out = out.merge(epu_df, on="date", how="left")
@@ -82,38 +106,33 @@ def build_ccui(
     if unmatched.any():
         print(f"WARNING: no EPU/trends match for dates: {out.loc[unmatched, 'date'].dt.date.tolist()}")
 
-    # Survey components
-    for col, sign in SURVEY_SIGNS.items():
-        out[f"{col}_z"] = sign * zscore(out[col])
+    # Component 1: CSCE sub-index, standardized so it sits on the same scale as the others
+    out["csce_z"] = zscore(out["csce_raw"])
 
-    # EPU: higher = more uncertainty
+    # Component 2: EPU (higher = more uncertainty)
     out["epu_z"] = zscore(out["epu_index"])
 
-    # Search attention: average of keyword z-scores, treated as ONE component
+    # Component 3: search attention, average of keyword z-scores treated as ONE component
     keyword_z = pd.concat([zscore(out[k]) for k in keyword_cols], axis=1)
     out["search_attention_z"] = keyword_z.mean(axis=1)
 
-    # Equal weights across the six components
-    out["ccui_raw"] = out[Z_COLS].mean(axis=1)
-
-    min_val, max_val = out["ccui_raw"].min(), out["ccui_raw"].max()
-    if max_val == min_val:
-        out["ccui"] = 50.0
-    else:
-        out["ccui"] = 100 * (out["ccui_raw"] - min_val) / (max_val - min_val)
+    # Equal weights across the three CCUI components
+    out["ccui_raw"] = out[CCUI_Z_COLS].mean(axis=1)
+    out["ccui"] = minmax_100(out["ccui_raw"])
 
     return out
 
 
-def save_outputs(survey_components: pd.DataFrame, ccui: pd.DataFrame) -> None:
+def save_outputs(csce_components: pd.DataFrame, ccui: pd.DataFrame) -> None:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
-    survey_path = PROCESSED_DIR / "survey_components.csv"
-    survey_components.to_csv(survey_path, index=False)
-    print(f"Survey components saved to {survey_path}")
+    csce_path = PROCESSED_DIR / "csce_components.csv"
+    csce_components.to_csv(csce_path, index=False)
+    print(f"CSCE components saved to {csce_path}")
 
     index_path = PROCESSED_DIR / "ccui_index.csv"
-    ccui[["date"] + Z_COLS + ["ccui_raw", "ccui"]].to_csv(index_path, index=False)
+    cols = ["date"] + CSCE_Z_COLS + ["csce_raw", "csce_indicator"] + CCUI_Z_COLS + ["ccui_raw", "ccui"]
+    ccui[cols].to_csv(index_path, index=False)
     print(f"CCUI index saved to {index_path}")
 
 
@@ -124,10 +143,11 @@ if __name__ == "__main__":
     raw = load_data()
     cleaned = clean_data(extract_aggregate_variables(raw))
 
-    survey_components = build_survey_components(cleaned)
+    csce_components = build_csce_components(cleaned)
     ccui = build_ccui(cleaned, load_epu(), load_trends())
-    save_outputs(survey_components, ccui)
+    save_outputs(csce_components, ccui)
 
-    print(ccui[["date", "ccui_raw", "ccui"]].head())
-    print(ccui[["date", "ccui_raw", "ccui"]].tail())
-    print(f"\nLatest CCUI: {ccui['ccui'].iloc[-1]:.2f}")
+    print(ccui[["date", "csce_indicator", "ccui"]].head())
+    print(ccui[["date", "csce_indicator", "ccui"]].tail())
+    print(f"\nLatest CSCE Uncertainty Indicator: {ccui['csce_indicator'].iloc[-1]:.2f}")
+    print(f"Latest CCUI: {ccui['ccui'].iloc[-1]:.2f}")

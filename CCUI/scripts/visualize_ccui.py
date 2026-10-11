@@ -4,9 +4,9 @@ import pandas as pd
 from pathlib import Path
 
 
-def plot_ccui_and_components(df: pd.DataFrame, output_dir: str | None = None) -> None:
+def plot_CSCE_and_components(df: pd.DataFrame, output_dir: str | None = None) -> None:
     """
-    Plot the CCUI index and its four component series over time.
+    Plot the CSCE index and its four component series over time.
     
     Args:
         df: DataFrame with columns date, inflation_uncertainty, job_loss_expectation,
@@ -18,7 +18,7 @@ def plot_ccui_and_components(df: pd.DataFrame, output_dir: str | None = None) ->
     ax1.plot(df["date"], df["ccui"], linewidth=2.5, color="#1f77b4", label="CCUI Index")
     ax1.fill_between(df["date"], df["ccui"].min(), df["ccui"], alpha=0.2, color="#1f77b4")
     ax1.set_ylabel("CCUI (0-100)", fontsize=11, fontweight="bold")
-    ax1.set_title("Canadian Consumer Uncertainty Index (CCUI)", fontsize=13, fontweight="bold")
+    ax1.set_title("CSCE Uncertainty Subindex (CSCE-U)", fontsize=13, fontweight="bold")
     ax1.grid(True, alpha=0.3)
     ax1.legend(loc="upper left", fontsize=10)
     ax1.set_ylim([0, 100])
@@ -30,7 +30,7 @@ def plot_ccui_and_components(df: pd.DataFrame, output_dir: str | None = None) ->
 
     ax2.set_xlabel("Date", fontsize=11, fontweight="bold")
     ax2.set_ylabel("Component Value", fontsize=11, fontweight="bold")
-    ax2.set_title("CCUI Components (BoC Survey)", fontsize=13, fontweight="bold")
+    ax2.set_title("CSCE Components (Bank of Canada)", fontsize=13, fontweight="bold")
     ax2.legend(loc="best", fontsize=9)
     ax2.grid(True, alpha=0.3)
 
@@ -41,7 +41,7 @@ def plot_ccui_and_components(df: pd.DataFrame, output_dir: str | None = None) ->
     plt.tight_layout()
 
     if output_dir:
-        output_path = Path(output_dir) / "ccui_index.png"
+        output_path = Path(output_dir) / "csce_index.png"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         plt.savefig(output_path, dpi=300, bbox_inches="tight")
         print(f"Plot saved to {output_path}")
@@ -50,11 +50,11 @@ def plot_ccui_and_components(df: pd.DataFrame, output_dir: str | None = None) ->
 
 
 def export_to_csv(df: pd.DataFrame, output_dir: str | None = None) -> None:
-    """Export the CCUI and components to CSV."""
+    """Export the CSCE Index and components to CSV."""
     if output_dir is None:
         output_dir = "CCUI/data/processed"
 
-    output_path = Path(output_dir) / "ccui_index.csv"
+    output_path = Path(output_dir) / "CSCE_index.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     export_df = df[

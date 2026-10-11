@@ -53,7 +53,7 @@ def resample_to_quarterly(df: pd.DataFrame, value_col: str = "epu_index") -> pd.
     return quarterly
 
 
-def save_epu(df: pd.DataFrame, output_dir: str = "CCUI/data/processed") -> None:
+def save_epu(df: pd.DataFrame, output_dir: str = "CCUI/data/raw") -> None:
     """Save EPU data to CSV."""
     output_path = Path(output_dir) / "epu_index.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,51 +1,55 @@
-import pandas as pd
-from pathlib import Path
-import urllib.request
 import io
+import ssl
+import urllib.request
+from pathlib import Path
+
+import pandas as pd
+
+try:
+    import certifi
+
+    SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+except ImportError:  # certifi not installed; fall back to system certs
+    SSL_CONTEXT = ssl.create_default_context()
+
+FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CANEPUINDXM"
 
 
-def fetch_epu_from_fred() -> pd.DataFrame:
+def fetch_epu_from_fred() -> pd.DataFrame | None:
     """
     Fetch the Economic Policy Uncertainty Index for Canada from FRED.
-    
+
     Source: https://fred.stlouisfed.org/series/CANEPUINDXM
     Returns monthly data.
     """
-    url = "https://fred.stlouisfed.org/data/CANEPUINDXM.csv"
-    
     try:
-        with urllib.request.urlopen(url) as response:
-            data = response.read().decode('utf-8')
+        with urllib.request.urlopen(FRED_URL, context=SSL_CONTEXT, timeout=30) as response:
+            data = response.read().decode("utf-8")
         df = pd.read_csv(io.StringIO(data))
-        df.columns = ['date', 'epu_index']
-        df['date'] = pd.to_datetime(df['date'])
-        df = df.sort_values('date').reset_index(drop=True)
-        print(f"Fetched EPU data: {len(df)} rows from {df['date'].min().date()} to {df['date'].max().date()}")
+        # FRED names the columns observation_date / CANEPUINDXM; rename by position
+        df.columns = ["date", "epu_index"]
+        df["date"] = pd.to_datetime(df["date"])
+        df["epu_index"] = pd.to_numeric(df["epu_index"], errors="coerce")
+        df = df.dropna(subset=["epu_index"]).sort_values("date").reset_index(drop=True)
+        print(
+            f"Fetched EPU data: {len(df)} rows from "
+            f"{df['date'].min().date()} to {df['date'].max().date()}"
+        )
         return df
     except Exception as e:
         print(f"Error fetching EPU from FRED: {e}")
         return None
 
 
-def resample_to_quarterly(df: pd.DataFrame, value_col: str = 'epu_index') -> pd.DataFrame:
+def resample_to_quarterly(df: pd.DataFrame, value_col: str = "epu_index") -> pd.DataFrame:
     """
-    Resample monthly data to quarterly averages, aligned to quarter-start dates.
-    
-    Args:
-        df: DataFrame with 'date' and value_col
-        value_col: name of the column to aggregate
-    
-    Returns:
-        DataFrame with quarterly data at the start of each quarter (e.g., 2014-10-01)
+    Resample monthly data to quarterly averages, aligned to quarter-start dates
+    (e.g., 2014-10-01), matching the survey dates.
     """
-    df = df.copy()
-    df.set_index('date', inplace=True)
-    
-    # Resample to quarter starts (QS) and take the mean
-    quarterly = df[[value_col]].resample('QS').mean()
-    quarterly.reset_index(inplace=True)
-    quarterly.columns = ['date', value_col]
-    
+    df = df.copy().set_index("date")
+    quarterly = df[[value_col]].resample("QS").mean()
+    quarterly = quarterly.reset_index()
+    quarterly.columns = ["date", value_col]
     return quarterly
 
 
@@ -60,12 +64,12 @@ def save_epu(df: pd.DataFrame, output_dir: str = "CCUI/data/processed") -> None:
 if __name__ == "__main__":
     print("Fetching EPU Index from FRED...")
     epu_monthly = fetch_epu_from_fred()
-    
+
     if epu_monthly is not None:
         print("\nResampling to quarterly...")
         epu_quarterly = resample_to_quarterly(epu_monthly)
         print(epu_quarterly)
-        
+
         print("\nSaving EPU data...")
         save_epu(epu_quarterly)
     else:

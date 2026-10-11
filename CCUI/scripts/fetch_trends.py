@@ -70,7 +70,7 @@ def save_trends(df: pd.DataFrame, keywords: list, output_dir: str = "CCUI/data/p
 
 if __name__ == "__main__":
     # Keywords to track Canadian consumer anxiety
-    keywords = ["recession Canada", "inflation Canada", "job loss", "unemployment"]
+    keywords = ["recession", "inflation", "layoffs", "mortgage rates", "cost of living"]
     
     print("Fetching Google Trends for Canada...")
     trends_weekly = fetch_google_trends(keywords, country="CA")

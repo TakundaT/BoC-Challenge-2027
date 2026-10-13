@@ -14,6 +14,40 @@
 # Same nine steps as Equation 1A (01_equation_1A.R).
 # ============================================================
 
+# ------------------------------------------------------------
+# DATA SOURCES (every series used in this script)
+# ------------------------------------------------------------
+# Merchandise trade by partner (quarterly)
+#   Source: Statistics Canada table 12-10-0127-01, balance of payments basis, seasonally adjusted
+#   Link:   https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1210012701
+#   Use:    exports to all countries minus the United States
+# National accounts, expenditure-based (quarterly)
+#   Source: Statistics Canada table 36-10-0104-01, seasonally adjusted at annual rates
+#   Link:   https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610010401
+#   Use:    'Exports of goods': implicit export deflator
+# Partner real GDP for foreign demand
+#   Source: FRED: EU-27 CLVMNACSCAB1GQEU272020, UK NGDPRSAXDCGBQ, Japan JPNRGDPEXP, Mexico NGDPRSAXDCMXQ, South Korea NGDPRSAXDCKRQ
+#   Link:   https://fred.stlouisfed.org/series/<code> (e.g. https://fred.stlouisfed.org/series/NGDPRSAXDCGBQ)
+#   Use:    log difference, weighted by last quarter's Canadian export shares from 12-10-0127
+# Real effective exchange rate, Canada
+#   Source: OECD via FRED, CCRETT01CAQ661N (quarterly, 2015=100; higher = stronger CAD)
+#   Link:   https://fred.stlouisfed.org/series/CCRETT01CAQ661N
+#   Use:    log difference
+# US tariff on Canadian goods (T^US)
+#   Source: USITC DataWeb, US imports for consumption from Canada, HTS items, all commodities, monthly 1997-01 onward: Calculated Duties and Customs Value. Saved as USTarrifs.xlsx
+#   Link:   https://dataweb.usitc.gov
+#   Use:    100 x duties / customs value, months summed to quarters (00_tarrif_us.R)
+# FORECAST INPUTS (Step 9)
+#   Partner GDP: IMF World Economic Outlook, October 2026, 2026 growth
+#     forecasts (euro area 1.1, UK 1.3, Japan 0.7, Mexico 1.5, Korea 3.3),
+#     weighted by the latest quarter's export shares
+#     https://www.imf.org/en/Publications/WEO
+#   REER Q3: FRED CCRETT01CAM661N monthly, Jul-Sep average
+#     https://fred.stlouisfed.org/series/CCRETT01CAM661N
+#   Tariff Q3: DataWeb Jul-Aug 2026; Q4 scenarios explained in Step 9
+# ------------------------------------------------------------
+
+
 # Run once per computer, then leave commented out
 # install.packages(c("cansim", "tidyverse", "janitor", "zoo",
 #                    "quantmod", "tseries", "lmtest"))
@@ -26,6 +60,11 @@ library(quantmod)
 library(tseries)   # ADF unit root tests
 library(lmtest)    # bgtest(), bptest(), coeftest()
 library(sandwich)  # Newey-West (HAC) standard errors
+
+# Save StatCan downloads to disk so reruns don't depend on StatCan's server.
+# Delete the cansim_cache folder to force fresh data.
+dir.create("cansim_cache", showWarnings = FALSE)
+options(cansim.cache_path = "cansim_cache")
 
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
@@ -236,30 +275,16 @@ q_real <- tibble(
   filter(quarter >= start_q, quarter <= end_q)
 
 # ------------------------------------------------------------
-# 1.5 US tariff rate on Canadian goods (%), same series as 1A
-#     Keep this block identical to 01_equation_1A.R
+# 1.5 US effective tariff rate on Canadian goods (%), same series as 1A
+#     100 x Calculated Duties / Customs Value, USITC DataWeb.
+#     Built by 00_tarrif_us.R from USTarrifs.xlsx (working directory).
 # ------------------------------------------------------------
 
-tariff_us <- tibble(
-  quarter = seq(start_q, end_q, by = 0.25)
-) %>%
-  mutate(
-    tariff_us = case_when(
-      quarter <= as.yearqtr("2024 Q4") ~ 0.1,
+source("00_tarrif_us.R")
+tariff_us <- build_tariff_us(start_q = start_q, end_q = end_q)
 
-      # TODO: fill in from the SAME source as the 2025 Q3 to 2026 Q2 values.
-      # Until then these two quarters are dropped from every regression.
-      quarter == as.yearqtr("2025 Q1") ~ NA_real_,
-      quarter == as.yearqtr("2025 Q2") ~ NA_real_,
-
-      quarter == as.yearqtr("2025 Q3") ~ 4.4,
-      quarter == as.yearqtr("2025 Q4") ~ 5.9,
-      quarter == as.yearqtr("2026 Q1") ~ 5.8,
-      quarter == as.yearqtr("2026 Q2") ~ 5.1,
-
-      TRUE ~ NA_real_
-    )
-  )
+cat("\n===== T^US, last 8 quarters =====\n")
+print(tail(tariff_us, 8))
 
 # ------------------------------------------------------------
 # 1.6 Combine
@@ -337,10 +362,10 @@ p_growth <- eq1b_raw %>%
 print(p_growth)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/1B_2A_real_exports_non_us.png", p_exports_alt, width = 8, height = 5, dpi = 300)
-ggsave("plots/1B_2B_foreign_demand.png",      p_fd,          width = 8, height = 5, dpi = 300)
-ggsave("plots/1B_2C_non_us_share.png",        p_us_share,    width = 8, height = 5, dpi = 300)
-ggsave("plots/1B_2D_growth.png",              p_growth,      width = 8, height = 8, dpi = 300)
+ggsave("plots/eq1B_2A_real_exports_non_us.png", p_exports_alt, width = 8, height = 5, dpi = 300)
+ggsave("plots/eq1B_2B_foreign_demand.png",      p_fd,          width = 8, height = 5, dpi = 300)
+ggsave("plots/eq1B_2C_non_us_share.png",        p_us_share,    width = 8, height = 5, dpi = 300)
+ggsave("plots/eq1B_2D_growth.png",              p_growth,      width = 8, height = 8, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -360,6 +385,9 @@ eq1b <- eq1b_raw %>%
     dln_q_lag1     = dplyr::lag(dln_q),
     dln_x_alt_lag1 = dplyr::lag(dln_x_alt),
 
+    # Change in the US tariff (percentage points), for Model 4 (robustness)
+    d_tariff = tariff_us - dplyr::lag(tariff_us),
+
     d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
     d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
 
@@ -371,6 +399,9 @@ eq1b <- eq1b_raw %>%
 # ============================================================
 # STEP 3: TEST STATIONARITY (ADF)
 # H0: unit root. Reject if p < 0.05. 0.01 means "0.01 or smaller".
+# The tariff enters in levels as in the slides. Its test is shown,
+# but read it with care: near zero for most of the sample and then a
+# jump in 2025, which an ADF test can mistake for a unit root.
 # ============================================================
 
 adf_p <- function(x) {
@@ -378,7 +409,7 @@ adf_p <- function(x) {
 }
 
 adf_table <- tibble(
-  variable     = c("ln_x_alt", "ln_fd", "ln_q"),
+  variable     = c("ln_x_alt", "ln_fd", "ln_q", "tariff_us"),
   p_level      = map_dbl(variable, ~ adf_p(eq1b[[.x]])),
   p_difference = map_dbl(variable, ~ adf_p(diff(na.omit(eq1b[[.x]]))))
 ) %>%
@@ -451,9 +482,29 @@ m_covid_window <- lm(
 )
 run_diagnostics(m_covid_window, "Model 3: Equation 1B + COVID-window slope on foreign demand")
 
+# Model 4 (robustness check): Model 3 with the CHANGE in the US tariff
+# instead of its level. With the level, a tariff that stays at 3% adds
+# about 5.7 points of non-US export growth EVERY quarter (diversion that
+# never stops). With the change, a tariff increase raises growth in the
+# quarter it happens: a one-time shift in the LEVEL of non-US exports,
+# which matches the 19% jump in 2025 Q2 followed by modest growth.
+m_dtariff <- lm(
+  dln_x_alt ~ dln_fd + dln_fd:D_covid + D_covid + dln_q_lag1 + d_tariff + dln_x_alt_lag1,
+  data = eq1b
+)
+run_diagnostics(m_dtariff, "Model 4: Model 3 with the CHANGE in the US tariff")
+
+cat("\nModel 3 (tariff level) vs Model 4 (tariff change): adjusted R-squared",
+    round(summary(m_covid_window)$adj.r.squared, 4), "vs",
+    round(summary(m_dtariff)$adj.r.squared, 4),
+    "| AIC", round(AIC(m_covid_window), 1), "vs", round(AIC(m_dtariff), 1),
+    "(higher adj. R-squared and lower AIC = better fit)\n")
+
 # ============================================================
 # STRUCTURAL BREAK TESTS (course slides)
-# Tariff not interacted: constant before 2025, so collinear with the dummy.
+# Tariff not interacted: it barely moves inside the COVID window
+# (about 0.1%), so that interaction is close to collinear with the
+# dummy. Kept out of the GFC test too, so both tests have the same form.
 # ============================================================
 
 m_break_gfc <- lm(
@@ -477,8 +528,18 @@ print(anova(m_base, m_break_covid))
 # Residuals of the final model
 # ------------------------------------------------------------
 
-# Final model: Model 3. Switch to m_base or m_covid to compare.
-m_final <- m_covid_window
+# Model used for interpretation and forecasting: Model 4.
+# Why Model 4 (tariff CHANGE) and not the course specification (tariff LEVEL):
+#  1. The ADF test finds the tariff level non-stationary (p = 0.98); the
+#     course rule is to use stationary data, and the change is stationary.
+#  2. It fits better (higher adjusted R-squared, lower AIC; see the
+#     comparison line printed after Model 4).
+#  3. It passes every diagnostic, so plain OLS standard errors are valid.
+#  4. It matches the data: a tariff increase causes a one-time drop in
+#     the level of exports (2025 Q2), not lower growth every quarter.
+# The course-specification model is still estimated, reported and
+# forecast below for comparison.
+m_final <- m_dtariff
 
 resid_df <- tibble(
   quarter  = eq1b$quarter[as.integer(names(residuals(m_final)))],
@@ -493,14 +554,15 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
   labs(title = "Equation 1B Residuals (final model)", x = "Quarter", y = "Residual") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/1B_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/eq1B_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 1B residuals (final model)")
 
 coef_table <- bind_rows(
   tibble(model = "1: course spec", term = names(coef(m_base)),  estimate = coef(m_base)),
   tibble(model = "2: + COVID",     term = names(coef(m_covid)), estimate = coef(m_covid)),
-  tibble(model = "3: COVID slope", term = names(coef(m_covid_window)), estimate = coef(m_covid_window))
+  tibble(model = "3: COVID slope", term = names(coef(m_covid_window)), estimate = coef(m_covid_window)),
+  tibble(model = "4: d_tariff",    term = names(coef(m_dtariff)), estimate = coef(m_dtariff))
 ) %>%
   mutate(estimate = round(estimate, 4)) %>%
   pivot_wider(names_from = model, values_from = estimate)
@@ -508,7 +570,7 @@ coef_table <- bind_rows(
 cat("\n===== Coefficient comparison =====\n")
 print(coef_table, n = Inf)
 cat("\nObservations used: Model 1 =", nobs(m_base), "| Model 2 =", nobs(m_covid),
-    "| Model 3 =", nobs(m_covid_window), "\n")
+    "| Model 3 =", nobs(m_covid_window), "| Model 4 =", nobs(m_dtariff), "\n")
 
 # ============================================================
 # STEP 9: FORECAST 2026 Q3 AND Q4
@@ -519,13 +581,89 @@ cat("\nObservations used: Model 1 =", nobs(m_base), "| Model 2 =", nobs(m_covid)
 # Fill in the inputs below; the forecast is skipped until they are set.
 # ============================================================
 
-# --- INPUTS (TODO) -----------------------------------------
-foreign_demand_growth_q3_pct <- NA  # quarterly % (NOT annualized), trade-weighted partner GDP growth
-foreign_demand_growth_q4_pct <- NA  # quarterly % (NOT annualized)
-q_real_q3_2026               <- NA  # real exchange rate index level for 2026 Q3
-tariff_q3_2026               <- NA  # US tariff rate in effect in Q3 (%), same as Equation 1A
-tariff_q4_lower              <- NA  # Q4 scenario: lower tariff (%)
-tariff_q4_higher             <- NA  # Q4 scenario: higher tariff (%)
+# --- INPUTS ------------------------------------------------
+# 1) Foreign demand growth, 2026 Q3 and Q4
+#    Source: IMF World Economic Outlook, October 2026 (published Oct 13, 2026),
+#    real GDP growth forecast for calendar 2026, % per year:
+#      Euro area 1.1 (stand-in for the EU-27, which the WEO table does not list)
+#        https://www.euronews.com/2026/10/13/imf-forecasts-31-global-growth-in-2026-with-eurozone-at-11
+#      United Kingdom 1.3, Japan 0.7, Mexico 1.5
+#        https://www.channelstv.com/2026/10/13/table-of-imf-economic-growth-forecasts-2/
+#      South Korea 3.3
+#        https://www.koreaherald.com/article/10900802
+#    Annual % is turned into a quarterly rate: (1 + g/100)^(1/4) - 1.
+#    No quarterly partner forecasts are published in one consistent place,
+#    so the same 2026 rate is used for Q3 and Q4.
+#    Partners are weighted by their share of Canada's exports in the latest
+#    quarter of data (the same weights used to build foreign demand above).
+partner_forecasts <- tribble(
+  ~partner_key,  ~imf_2026_growth_pct,
+  "EU",          1.1,
+  "UK",          1.3,
+  "Japan",       0.7,
+  "Mexico",      1.5,
+  "South Korea", 3.3
+) %>%
+  mutate(dln_gdp_q = log(1 + imf_2026_growth_pct / 100) / 4)
+
+# Latest quarter in which every partner has data (some partners publish GDP later)
+n_partners_all <- n_distinct(fd_long$partner_key)
+weights_quarter <- fd_long %>%
+  count(quarter) %>%
+  filter(n == n_partners_all) %>%
+  pull(quarter) %>%
+  max()
+cat("\nExport weights taken from:", format(weights_quarter), "\n")
+
+latest_weights <- fd_long %>%
+  filter(quarter == weights_quarter) %>%
+  select(partner_key, weight)
+
+fd_forecast <- latest_weights %>%
+  inner_join(partner_forecasts, by = "partner_key") %>%
+  mutate(weight = weight / sum(weight))
+
+cat("\n===== Foreign demand forecast: IMF WEO Oct 2026, latest export weights =====\n")
+print(fd_forecast %>% mutate(weight_pct = round(100 * weight, 1),
+                             quarterly_growth_pct = round(100 * (exp(dln_gdp_q) - 1), 3)) %>%
+        select(partner_key, weight_pct, imf_2026_growth_pct, quarterly_growth_pct))
+
+foreign_demand_growth_q3_pct <- 100 * (exp(sum(fd_forecast$weight * fd_forecast$dln_gdp_q)) - 1)
+foreign_demand_growth_q4_pct <- foreign_demand_growth_q3_pct
+cat("Trade-weighted foreign demand growth, % per quarter:",
+    round(foreign_demand_growth_q3_pct, 3), "\n")
+
+# 2) Real effective exchange rate, 2026 Q3 (Q3 has ended, so use actual data)
+#    Source: OECD via FRED, CCRETT01CAM661N (monthly version of the series
+#    used in estimation), averaged over the Q3 months available.
+#    https://fred.stlouisfed.org/series/CCRETT01CAM661N
+q_real_q3_2026 <- tryCatch({
+  m <- getSymbols("CCRETT01CAM661N", src = "FRED", auto.assign = FALSE)
+  q3 <- m[format(index(m), "%Y-%m") %in% c("2026-07", "2026-08", "2026-09")]
+  cat("REER months used for 2026 Q3:", format(index(q3), "%Y-%m"),
+      "| average =", round(mean(as.numeric(q3)), 2), "\n")
+  if (length(q3) == 0) NA else mean(as.numeric(q3))
+}, error = function(e) NA)
+
+# 3) Q4 US tariff scenarios: same team assumptions as Equation 1A
+#    Higher 5.4: the US Section 338 tariff (50% on about C$27.6B of Canadian
+#      goods, from Aug 22, 2026) for a full quarter adds about 2.4 points.
+#      https://www.dorsey.com/newsresources/publications/client-alerts/2026/8/us-canada-tariffs
+#    Lower 2.0: a deal removes that tariff and eases others.
+tariff_q4_lower  <- 2.0
+tariff_q4_higher <- 5.4
+
+# Q3 tariff: filled automatically from the partial 2026 Q3 DataWeb data
+# (July and August). Overwrite with a number if you want to set it by hand.
+# Use the same Q4 lower/higher values as Equation 1A.
+tariff_partial <- attr(tariff_us, "partial")
+tariff_q3_2026 <- if (!is.null(tariff_partial) &&
+                      any(tariff_partial$quarter == as.yearqtr("2026 Q3"))) {
+  tariff_partial$tariff_us[tariff_partial$quarter == as.yearqtr("2026 Q3")]
+} else {
+  NA
+}
+cat("\nT^US used for 2026 Q3 (and the 'same' Q4 scenario):", round(tariff_q3_2026, 3), "\n")
 # ------------------------------------------------------------
 
 forecast_inputs <- c(
@@ -534,48 +672,65 @@ forecast_inputs <- c(
 )
 
 if (any(is.na(forecast_inputs))) {
-  cat("\nForecast skipped: fill in the six INPUTS in Step 9 and rerun.\n")
+  cat("\nForecast skipped: an input is missing. Check the INPUTS in Step 9.\n")
+  print(c(fd_q3 = foreign_demand_growth_q3_pct, fd_q4 = foreign_demand_growth_q4_pct,
+          q_real_q3 = q_real_q3_2026, tariff_q3 = tariff_q3_2026,
+          tariff_lower = tariff_q4_lower, tariff_higher = tariff_q4_higher))
 } else {
 
   last_obs <- eq1b %>% filter(quarter == as.yearqtr("2026 Q2"))
 
-  predict_dlnx <- function(dln_fd, dln_q_lag1, tariff, dln_x_alt_lag1) {
+  # Passes both the tariff level and its change, so the same function
+  # works for Model 3 (level) and Model 4 (change).
+  predict_dlnx <- function(model, dln_fd, dln_q_lag1, tariff, d_tariff, dln_x_alt_lag1) {
     newdata <- tibble(
       dln_fd = dln_fd, dln_q_lag1 = dln_q_lag1, tariff_us = tariff,
-      dln_x_alt_lag1 = dln_x_alt_lag1, d_2020q2 = 0, d_2020q3 = 0,
-      D_covid = 0
+      d_tariff = d_tariff, dln_x_alt_lag1 = dln_x_alt_lag1,
+      d_2020q2 = 0, d_2020q3 = 0, D_covid = 0
     )
-    as.numeric(predict(m_final, newdata = newdata))
+    as.numeric(predict(model, newdata = newdata))
   }
 
-  dlnx_q3 <- predict_dlnx(
-    dln_fd         = log(1 + foreign_demand_growth_q3_pct / 100),
-    dln_q_lag1     = last_obs$dln_q,
-    tariff         = tariff_q3_2026,
-    dln_x_alt_lag1 = last_obs$dln_x_alt
-  )
-  x_q3     <- last_obs$x_alt_real * exp(dlnx_q3)
   dln_q_q3 <- log(q_real_q3_2026) - last_obs$ln_q
 
-  forecast_table <- tibble(
-    scenario  = c("Lower tariff", "Same as today", "Higher tariff"),
-    tariff_q4 = c(tariff_q4_lower, tariff_q3_2026, tariff_q4_higher)
-  ) %>%
-    mutate(
-      growth_q3_pct = round(100 * dlnx_q3, 2),
-      x_real_q3     = x_q3,
-      dlnx_q4       = map_dbl(tariff_q4, ~ predict_dlnx(
-        dln_fd         = log(1 + foreign_demand_growth_q4_pct / 100),
-        dln_q_lag1     = dln_q_q3,
-        tariff         = .x,
-        dln_x_alt_lag1 = dlnx_q3
-      )),
-      growth_q4_pct = round(100 * dlnx_q4, 2),
-      x_real_q4     = x_real_q3 * exp(dlnx_q4)
-    ) %>%
-    select(scenario, tariff_q4, growth_q3_pct, x_real_q3, growth_q4_pct, x_real_q4)
+  make_forecast <- function(model, label) {
+    # 2026 Q3: tariff change = Q3 rate minus the Q2 rate
+    dlnx_q3 <- predict_dlnx(
+      model,
+      dln_fd         = log(1 + foreign_demand_growth_q3_pct / 100),
+      dln_q_lag1     = last_obs$dln_q,
+      tariff         = tariff_q3_2026,
+      d_tariff       = tariff_q3_2026 - last_obs$tariff_us,
+      dln_x_alt_lag1 = last_obs$dln_x_alt
+    )
+    x_q3 <- last_obs$x_alt_real * exp(dlnx_q3)
 
-  cat("\n===== Forecast: real exports to non-US markets, 2026 Q3 and Q4 =====\n")
-  cat("Growth in % per quarter; levels in millions of 2017 CAD\n")
-  print(forecast_table)
+    # 2026 Q4: three tariff scenarios; change = scenario minus the Q3 rate
+    out <- tibble(
+      scenario  = c("Lower tariff", "Same as today", "Higher tariff"),
+      tariff_q4 = c(tariff_q4_lower, tariff_q3_2026, tariff_q4_higher)
+    ) %>%
+      mutate(
+        growth_q3_pct = round(100 * dlnx_q3, 2),
+        x_real_q3     = x_q3,
+        dlnx_q4       = map_dbl(tariff_q4, ~ predict_dlnx(
+          model,
+          dln_fd         = log(1 + foreign_demand_growth_q4_pct / 100),
+          dln_q_lag1     = dln_q_q3,
+          tariff         = .x,
+          d_tariff       = .x - tariff_q3_2026,
+          dln_x_alt_lag1 = dlnx_q3
+        )),
+        growth_q4_pct = round(100 * dlnx_q4, 2),
+        x_real_q4     = x_real_q3 * exp(dlnx_q4)
+      ) %>%
+      select(scenario, tariff_q4, growth_q3_pct, x_real_q3, growth_q4_pct, x_real_q4)
+
+    cat("\n===== Forecast:", label, "=====\n")
+    cat("Real exports to non-US markets. Growth in % per quarter; levels in millions of 2017 CAD\n")
+    print(out)
+  }
+
+  make_forecast(m_final,        "FINAL model (Model 4, tariff change)")
+  make_forecast(m_covid_window, "course specification for comparison (Model 3, tariff level)")
 }

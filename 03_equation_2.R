@@ -11,11 +11,49 @@
 # r     = Canadian real interest rate = overnight rate - CPI inflation
 # r*    = neutral real rate (estimated: see Step 1.5)
 # UNC   = Economic Policy Uncertainty index for Canada
-# T^US  = US tariff rate on Canadian goods (same series as 1A)
+# T^US  = US effective tariff rate on Canadian goods (same series as 1A)
 # P^oil = WTI crude oil price
 #
 # Same nine steps as Equations 1A and 1B.
 # ============================================================
+
+# ------------------------------------------------------------
+# DATA SOURCES (every series used in this script)
+# ------------------------------------------------------------
+# National accounts, expenditure-based (quarterly)
+#   Source: Statistics Canada table 36-10-0104-01, seasonally adjusted at annual rates
+#   Link:   https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610010401
+#   Use:    'Non-residential structures, machinery and equipment' and GDP, chained 2017 $
+# Overnight interest rate (monthly)
+#   Source: OECD via FRED, IRSTCI01CAM156N (call money/interbank rate, %)
+#   Link:   https://fred.stlouisfed.org/series/IRSTCI01CAM156N
+#   Use:    quarterly average
+# Consumer Price Index, all-items, Canada (monthly)
+#   Source: Statistics Canada table 18-10-0004-01
+#   Link:   https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401
+#   Use:    quarterly average, year-over-year % change
+# Economic Policy Uncertainty index, Canada (monthly)
+#   Source: Baker, Bloom and Davis via FRED, CANEPUINDXM
+#   Link:   https://fred.stlouisfed.org/series/CANEPUINDXM
+#   Use:    quarterly average / 100
+# WTI crude oil price (monthly, USD/barrel)
+#   Source: US EIA via FRED, MCOILWTICO
+#   Link:   https://fred.stlouisfed.org/series/MCOILWTICO
+#   Use:    quarterly average, log difference
+# US tariff on Canadian goods (T^US)
+#   Source: USITC DataWeb, US imports for consumption from Canada, HTS items, all commodities, monthly 1997-01 onward: Calculated Duties and Customs Value. Saved as USTarrifs.xlsx
+#   Link:   https://dataweb.usitc.gov
+#   Use:    100 x duties / customs value, months summed to quarters (00_tarrif_us.R)
+# FORECAST INPUTS (Step 9)
+#   2026 Q3 overnight rate, EPU, oil: FRED monthly series above, average of
+#     the Q3 months published; CPI: StatCan 18-10-0004 Q3 months vs 2025
+#   Canadian GDP Q3: Desjardins tracking 2.0% annualized (Sept 29, 2026)
+#     https://www.desjardins.com/en/savings-investment/economic-studies/canada-real-gdp-29-september-2026.html
+#   Oil Q4: EIA Short-Term Energy Outlook, Oct 6, 2026, WTI 97.00
+#     https://www.eia.gov/outlooks/steo/
+#   EPU Q4: held at Q3 (random-walk forecast); tariff scenarios in Step 9
+# ------------------------------------------------------------
+
 
 # Run once per computer, then leave commented out
 # install.packages(c("cansim", "tidyverse", "janitor", "zoo",
@@ -29,6 +67,11 @@ library(quantmod)
 library(tseries)   # ADF unit root tests
 library(lmtest)    # bgtest(), bptest(), coeftest()
 library(sandwich)  # Newey-West (HAC) standard errors
+
+# Save StatCan downloads to disk so reruns don't depend on StatCan's server.
+# Delete the cansim_cache folder to force fresh data.
+dir.create("cansim_cache", showWarnings = FALSE)
+options(cansim.cache_path = "cansim_cache")
 
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
@@ -189,30 +232,18 @@ oil <- fred_monthly_to_quarterly("MCOILWTICO", "p_oil") %>%
   filter(quarter >= start_q, quarter <= end_q)
 
 # ------------------------------------------------------------
-# 1.8 US tariff rate on Canadian goods (%), same series as 1A
-#     Keep this block identical to 01_equation_1A.R
+# 1.8 US effective tariff rate on Canadian goods (%), same series as 1A
+#     100 x Calculated Duties / Customs Value, USITC DataWeb.
+#     Built by 00_tarrif_us.R from USTarrifs.xlsx (working directory).
+#     DataWeb starts in 1997, so 1995 Q1 to 1996 Q4 drop out of the
+#     regressions (the trade equations already start in 1997).
 # ------------------------------------------------------------
 
-tariff_us <- tibble(
-  quarter = seq(start_q, end_q, by = 0.25)
-) %>%
-  mutate(
-    tariff_us = case_when(
-      quarter <= as.yearqtr("2024 Q4") ~ 0.1,
+source("00_tarrif_us.R")
+tariff_us <- build_tariff_us(start_q = start_q, end_q = end_q)
 
-      # TODO: fill in from the SAME source as the 2025 Q3 to 2026 Q2 values.
-      # Until then these two quarters are dropped from every regression.
-      quarter == as.yearqtr("2025 Q1") ~ NA_real_,
-      quarter == as.yearqtr("2025 Q2") ~ NA_real_,
-
-      quarter == as.yearqtr("2025 Q3") ~ 4.4,
-      quarter == as.yearqtr("2025 Q4") ~ 5.9,
-      quarter == as.yearqtr("2026 Q1") ~ 5.8,
-      quarter == as.yearqtr("2026 Q2") ~ 5.1,
-
-      TRUE ~ NA_real_
-    )
-  )
+cat("\n===== T^US, last 8 quarters =====\n")
+print(tail(tariff_us, 8))
 
 # ------------------------------------------------------------
 # 1.9 Combine
@@ -288,11 +319,11 @@ p_oil <- base_plot(eq2_raw, p_oil, "WTI Crude Oil Price", "USD per barrel")
 print(p_oil)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/2_2A_investment.png",   p_investment, width = 9, height = 5, dpi = 300)
-ggsave("plots/2_2B_real_rates.png",   p_rates,      width = 8, height = 5, dpi = 300)
-ggsave("plots/2_2C_rate_gap.png",     p_gap,        width = 8, height = 5, dpi = 300)
-ggsave("plots/2_2D_uncertainty.png",  p_unc,        width = 8, height = 5, dpi = 300)
-ggsave("plots/2_2E_oil.png",          p_oil,        width = 8, height = 5, dpi = 300)
+ggsave("plots/eq2_2A_investment.png",   p_investment, width = 9, height = 5, dpi = 300)
+ggsave("plots/eq2_2B_real_rates.png",   p_rates,      width = 8, height = 5, dpi = 300)
+ggsave("plots/eq2_2C_rate_gap.png",     p_gap,        width = 8, height = 5, dpi = 300)
+ggsave("plots/eq2_2D_uncertainty.png",  p_unc,        width = 8, height = 5, dpi = 300)
+ggsave("plots/eq2_2E_oil.png",          p_oil,        width = 8, height = 5, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -344,7 +375,7 @@ p_growth <- eq2 %>%
        subtitle = sample_label, x = "Quarter", y = "Quarterly log change") +
   theme_minimal()
 print(p_growth)
-ggsave("plots/2_2F_growth.png", p_growth, width = 8, height = 8, dpi = 300)
+ggsave("plots/eq2_2F_growth.png", p_growth, width = 8, height = 8, dpi = 300)
 
 # ============================================================
 # STEP 3: TEST STATIONARITY (ADF)
@@ -352,6 +383,9 @@ ggsave("plots/2_2F_growth.png", p_growth, width = 8, height = 8, dpi = 300)
 # The rate gap and uncertainty enter in LEVELS in Equation 2, so they
 # should be stationary (I(0)). The gap is stationary by construction
 # when r* is an HP trend.
+# The tariff also enters in levels. Read its test with care: near zero
+# for most of the sample and then a jump in 2025, which an ADF test can
+# mistake for a unit root.
 # ============================================================
 
 adf_p <- function(x) {
@@ -359,8 +393,8 @@ adf_p <- function(x) {
 }
 
 adf_table <- tibble(
-  variable     = c("ln_i", "ln_y", "ln_oil", "r_gap", "unc"),
-  enters_as    = c("log difference", "log difference", "log difference", "level", "level"),
+  variable     = c("ln_i", "ln_y", "ln_oil", "r_gap", "unc", "tariff_us"),
+  enters_as    = c("log difference", "log difference", "log difference", "level", "level", "level"),
   p_level      = map_dbl(variable, ~ adf_p(eq2[[.x]])),
   p_difference = map_dbl(variable, ~ adf_p(diff(na.omit(eq2[[.x]]))))
 ) %>%
@@ -443,7 +477,9 @@ run_diagnostics(m_covid_dunc, "Model 3: Equation 2 + COVID dummies, uncertainty 
 
 # ============================================================
 # STRUCTURAL BREAK TESTS (course slides)
-# Tariff not interacted: constant before 2025, so collinear with the dummy.
+# Tariff not interacted: it barely moves inside the COVID window
+# (about 0.1%), so that interaction is close to collinear with the
+# dummy. Kept out of the GFC test too, so both tests have the same form.
 # ============================================================
 
 m_break_gfc <- lm(
@@ -467,8 +503,13 @@ print(anova(m_base, m_break_covid))
 # Residuals of the final model
 # ------------------------------------------------------------
 
-# Switch to m_base if the COVID dummies are not needed
-m_final <- m_covid
+# Final model: Model 3 (COVID dummies, uncertainty in first differences).
+# Why: the ADF test finds the EPU level non-stationary (I(1)), and the
+# course rule is to use stationary data; Model 3 uses its change instead.
+# In Model 3 every coefficient has its expected sign (in Model 2 the US
+# tariff came out positive). Report Newey-West SEs (Breusch-Godfrey at
+# 1 lag fails). Switch to m_covid or m_base to compare.
+m_final <- m_covid_dunc
 
 resid_df <- tibble(
   quarter  = eq2$quarter[as.integer(names(residuals(m_final)))],
@@ -483,7 +524,7 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
   labs(title = "Equation 2 Residuals (final model)", x = "Quarter", y = "Residual") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/2_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/eq2_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 2 residuals (final model)")
 
@@ -512,17 +553,94 @@ cat("\nObservations used: Model 1 =", nobs(m_base), "| Model 2 =", nobs(m_covid)
 # Fill in the inputs below; the forecast is skipped until they are set.
 # ============================================================
 
-# --- INPUTS (TODO) -----------------------------------------
-cad_gdp_growth_q3_annualized <- NA  # % annualized, Canadian real GDP growth in 2026 Q3
-overnight_rate_q3            <- NA  # average overnight rate in 2026 Q3 (%)
-cpi_inflation_q3             <- NA  # year-over-year CPI inflation in 2026 Q3 (%)
-epu_q3                       <- NA  # EPU index, 2026 Q3 average (raw index, e.g. 650)
-epu_q4                       <- NA  # EPU index, 2026 Q4 assumption
-oil_price_q3                 <- NA  # WTI, 2026 Q3 average (USD per barrel)
-oil_price_q4                 <- NA  # WTI, 2026 Q4 assumption
-tariff_q3_2026               <- NA  # US tariff rate in effect in Q3 (%), same as 1A
-tariff_q4_lower              <- NA  # Q4 scenario: lower tariff (%)
-tariff_q4_higher             <- NA  # Q4 scenario: higher tariff (%)
+# --- INPUTS ------------------------------------------------
+# Q3 2026 has ended, so wherever monthly data for Q3 is already published
+# it is used directly ("use what you have"). Each value prints with the
+# months it is based on. Rerun after new releases to pick up later months.
+
+q3_months <- c("2026-07", "2026-08", "2026-09")
+
+# Average of the Q3 2026 months published so far for a monthly FRED series
+fred_q3_average <- function(code) {
+  x <- getSymbols(code, src = "FRED", auto.assign = FALSE)
+  x <- x[format(index(x), "%Y-%m") %in% q3_months]
+  cat(sprintf("  %-16s Q3 months used: %-26s average = %.2f\n", code,
+              paste(format(index(x), "%Y-%m"), collapse = ", "), mean(as.numeric(x))))
+  if (length(x) == 0) NA else mean(as.numeric(x))
+}
+
+cat("\n===== 2026 Q3 inputs from published monthly data =====\n")
+
+# 1) Overnight rate, Q3 average (%)
+#    Source: OECD via FRED, IRSTCI01CAM156N (same series as estimation)
+#    https://fred.stlouisfed.org/series/IRSTCI01CAM156N
+#    Cross-check: the Bank of Canada held its policy rate at 2.25% on
+#    Sept 2, 2026 https://www.bankofcanada.ca/2026/09/fad-press-release-2026-09-02/
+overnight_rate_q3 <- fred_q3_average("IRSTCI01CAM156N")
+
+# 2) CPI inflation, Q3 year-over-year (%)
+#    Source: Statistics Canada table 18-10-0004-01 (same data as estimation),
+#    average CPI of the Q3 2026 months published vs the same months of 2025
+#    https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401
+cpi_monthly <- cpi_raw %>%
+  filter(as.character(geo) == "Canada",
+         as.character(products_and_product_groups) == "All-items") %>%
+  transmute(month = substr(ref_date, 1, 7), value)
+cpi_q3_now  <- cpi_monthly %>% filter(month %in% q3_months)
+cpi_q3_prev <- cpi_monthly %>% filter(month %in% sub("2026", "2025", cpi_q3_now$month))
+cpi_inflation_q3 <- 100 * (mean(cpi_q3_now$value) / mean(cpi_q3_prev$value) - 1)
+cat(sprintf("  %-16s Q3 months used: %-26s y/y = %.2f%%\n", "CPI 18-10-0004",
+            paste(cpi_q3_now$month, collapse = ", "), cpi_inflation_q3))
+
+# 3) Economic Policy Uncertainty, Q3 average (raw index)
+#    Source: Baker, Bloom and Davis via FRED, CANEPUINDXM
+#    https://fred.stlouisfed.org/series/CANEPUINDXM
+epu_q3 <- fred_q3_average("CANEPUINDXM")
+
+# 4) WTI oil price, Q3 average (USD per barrel)
+#    Source: US EIA via FRED, MCOILWTICO
+#    https://fred.stlouisfed.org/series/MCOILWTICO
+oil_price_q3 <- fred_q3_average("MCOILWTICO")
+
+# Q4 2026 and Canadian Q3 GDP are not published yet, so published
+# forecasts are used:
+
+# 5) Canadian real GDP growth, 2026 Q3, % annualized: 2.0
+#    Source: Desjardins Economic Studies tracking (Sept 29, 2026), built on
+#    Statistics Canada's July GDP (0.0%) and August advance estimate (+0.2%)
+#    https://www.desjardins.com/en/savings-investment/economic-studies/canada-real-gdp-29-september-2026.html
+#    https://www150.statcan.gc.ca/n1/daily-quotidien/260929/dq260929a-eng.htm
+#    Replace with Statistics Canada's Q3 estimate when it is released.
+cad_gdp_growth_q3_annualized <- 2.0
+
+# 6) WTI oil price, 2026 Q4: 97.00 USD per barrel
+#    Source: US EIA Short-Term Energy Outlook, October 6, 2026, Table 2
+#    https://www.eia.gov/outlooks/steo/
+oil_price_q4 <- 97.00
+
+# 7) EPU, 2026 Q4: no published forecast exists. The ADF test finds the
+#    EPU level is I(1) (a random walk), and the course slides note that the
+#    best forecast of a random walk is its latest value, so Q4 = Q3.
+epu_q4 <- epu_q3
+
+# 8) Q4 US tariff scenarios: same team assumptions as Equation 1A
+#    Higher 5.4: the US Section 338 tariff (50% on about C$27.6B of Canadian
+#      goods, from Aug 22, 2026) for a full quarter adds about 2.4 points.
+#      https://www.dorsey.com/newsresources/publications/client-alerts/2026/8/us-canada-tariffs
+#    Lower 2.0: a deal removes that tariff and eases others.
+tariff_q4_lower  <- 2.0
+tariff_q4_higher <- 5.4
+
+# Q3 tariff: filled automatically from the partial 2026 Q3 DataWeb data
+# (July and August). Overwrite with a number if you want to set it by hand.
+tariff_partial <- attr(tariff_us, "partial")
+tariff_q3_2026 <- if (!is.null(tariff_partial) &&
+                      any(tariff_partial$quarter == as.yearqtr("2026 Q3"))) {
+  tariff_partial$tariff_us[tariff_partial$quarter == as.yearqtr("2026 Q3")]
+} else {
+  NA
+}
+cat("\nT^US used for 2026 Q3 (and the 'same' Q4 scenario):", round(tariff_q3_2026, 3), "\n")
 # ------------------------------------------------------------
 
 forecast_inputs <- c(
@@ -532,14 +650,21 @@ forecast_inputs <- c(
 )
 
 if (any(is.na(forecast_inputs))) {
-  cat("\nForecast skipped: fill in the ten INPUTS in Step 9 and rerun.\n")
+  cat("\nForecast skipped: an input is missing. Check the INPUTS in Step 9.\n")
+  print(c(gdp_q3 = cad_gdp_growth_q3_annualized, overnight_q3 = overnight_rate_q3,
+          cpi_q3 = cpi_inflation_q3, epu_q3 = epu_q3, epu_q4 = epu_q4,
+          oil_q3 = oil_price_q3, oil_q4 = oil_price_q4, tariff_q3 = tariff_q3_2026,
+          tariff_lower = tariff_q4_lower, tariff_higher = tariff_q4_higher))
 } else {
 
   last_obs <- eq2 %>% filter(quarter == as.yearqtr("2026 Q2"))
 
-  predict_dlni <- function(dln_y_lag1, r_gap_lag1, unc, tariff, dln_oil, dln_i_lag1) {
+  # Both the level (unc, used by Models 1 and 2) and the change in
+  # uncertainty (d_unc, used by Model 3) are passed, so this works for
+  # whichever model is m_final.
+  predict_dlni <- function(dln_y_lag1, r_gap_lag1, unc, d_unc, tariff, dln_oil, dln_i_lag1) {
     newdata <- tibble(
-      dln_y_lag1 = dln_y_lag1, r_gap_lag1 = r_gap_lag1, unc = unc,
+      dln_y_lag1 = dln_y_lag1, r_gap_lag1 = r_gap_lag1, unc = unc, d_unc = d_unc,
       tariff_us = tariff, dln_oil = dln_oil, dln_i_lag1 = dln_i_lag1,
       d_2020q2 = 0, d_2020q3 = 0
     )
@@ -551,6 +676,7 @@ if (any(is.na(forecast_inputs))) {
     dln_y_lag1 = last_obs$dln_y,
     r_gap_lag1 = last_obs$r_gap,
     unc        = epu_q3 / 100,
+    d_unc      = epu_q3 / 100 - last_obs$unc,   # Q3 uncertainty minus Q2
     tariff     = tariff_q3_2026,
     dln_oil    = log(oil_price_q3) - last_obs$ln_oil,
     dln_i_lag1 = last_obs$dln_i
@@ -572,6 +698,7 @@ if (any(is.na(forecast_inputs))) {
         dln_y_lag1 = dln_y_q3,
         r_gap_lag1 = r_gap_q3,
         unc        = epu_q4 / 100,
+        d_unc      = (epu_q4 - epu_q3) / 100,   # 0: Q4 held at Q3 (random walk)
         tariff     = .x,
         dln_oil    = log(oil_price_q4) - log(oil_price_q3),
         dln_i_lag1 = dlni_q3

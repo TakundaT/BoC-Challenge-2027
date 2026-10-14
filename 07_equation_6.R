@@ -1,39 +1,45 @@
 # ============================================================================
 # 07_equation_6.R — Inflation / Phillips curve
-# Matches the team's R libraries and the professor's nine-step workflow.
 # Run from the repository root: source("07_equation_6.R")
 #
-# Install once:
-# install.packages(c("dplyr","tidyr","readr","ggplot2","zoo",
-#                    "tseries","lmtest","sandwich","urca"))
+# Install required packages once:
+# install.packages(c(
+#   "dplyr", "tidyr", "readr", "ggplot2", "zoo", "tseries",
+#   "lmtest", "sandwich", "urca", "cansim", "janitor",
+#   "quantmod", "jsonlite", "readxl"
+# ))
 #
-# DATA CONTRACT (real observations, not illustrative values):
-# data/eq6_quarterly.csv must contain one row per quarter and these columns:
-# quarter,pi,pi_e,output_gap,oil_price,q_real,import_price,sc
-# quarter: YYYY QN; other columns numeric; unavailable values blank.
-# pi: year-over-year change in quarterly-average CPI, percent (team convention).
-# Default outcome: Canada CPI excluding gasoline. pi_lag1 uses SAME measure.
-# Automatic partial collection is available if data/eq6_supporting.csv exists:
-# quarter,sc if the raw CSCE file is present; otherwise also pi_e. It downloads
-# the Equation 4 import deflator, CPI, Brent, team REER and the
-# SAME MPR output-gap series as Equation 5 (INDINF_OUTGAPMPR_Q).
-# Preferred files: CCUI/data/raw/CES_DEMOGRAPHICS.csv,
-# data/raw/1210016901-eng.csv, data/raw/gscpi_data.xls. With these present,
-# no eq6_supporting.csv is needed. Install readxl as well.
-# Install cansim,janitor,quantmod,jsonlite for this path. Otherwise use the
-# complete quarterly file above. Supporting inputs must be actual source data.
-# pi_e: CSCE 1-year-ahead expected inflation, percent, NOT perceived inflation.
-# output_gap: percent of potential output; agreed BoC historical series/vintage.
-# oil_price: quarterly average MONTHLY Brent spot price, USD/barrel.
-# q_real: quarterly REER index, rising = CAD appreciation. Reuse team series.
-# import_price: quarterly merchandise import-price index; keep one index type.
-# sc: GSCPI index level (can be negative), NOT the shorter CSBC obstacle share.
-# Optional columns: pi_headline,pi_trim,pi_median for outcome robustness.
-# Do not fill pre-survey pi_e with 2%, interpolation, or current inflation.
+# LOCAL DATA FILES
+# CCUI/data/raw/CES_DEMOGRAPHICS.csv
+# data/raw/1210016901-eng.csv
+# data/raw/gscpi_data.xls
 #
-# SOURCE REGISTER: data/eq6_sources.csv (one row per variable):
-# variable,source,url,units,frequency,aggregation,vintage,notes
-# Enter the actual downloaded source selections and extraction date.
+# The script combines these files with downloaded CPI, Brent prices,
+# the real effective exchange rate and the BoC MPR output gap.
+#
+# VARIABLE DEFINITIONS
+# pi: year-over-year change in quarterly-average CPI excluding gasoline (%).
+# pi_e: CSCE one-year-ahead inflation expectations (%).
+# output_gap: BoC MPR output gap (% of potential output).
+# oil_price: quarterly average Brent spot price (USD/barrel).
+# q_real: real effective exchange-rate index; increases indicate appreciation.
+# import_price: total merchandise import-price index, balance-of-payments
+#               basis, seasonally adjusted, Paasche current weighted.
+# sc: quarterly average GSCPI, retained in levels.
+#
+# Price and exchange-rate changes use log differences, not multiplied by 100.
+# Inflation and expectations are measured in percent.
+# The output gap is measured as a percentage of potential output.
+# Lags are constructed before incomplete observations are removed.
+#
+# SAMPLE AND ROBUSTNESS
+# Collection cutoff: 2026Q2.
+# The baseline cannot begin before 2017Q2 because the selected import-price
+# index starts in 2017Q1. Actual estimation coverage is reported at runtime.
+# A robustness model replaces the trade-price index with Equation 4's
+# implicit goods import deflator, holding the estimation sample fixed.
+#
+# DATA SOURCES:
 # CPI: StatCan 18-10-0004-01, Canada, All-items excluding gasoline.
 # https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401
 # Expectations: BoC CSCE, Chart 1, 1-year-ahead; starts 2014Q4.
@@ -49,17 +55,16 @@
 # 100 * current-price Imports of goods / chained-2017 Imports of goods,
 # StatCan 36-10-0104-01, seasonally adjusted at annual rates.
 # https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610010401
-# Baseline uses uploaded 12-10-0169-01, BOP, SA, Paasche, total merchandise.
-# The equation-4 deflator is a separately labelled same-sample robustness model.
+# Baseline import prices: Statistics Canada, Table 12-10-0169-01.
+# https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1210016901
 # Supply chain: NY Fed GSCPI, monthly average to quarter.
 # https://www.newyorkfed.org/research/policy/gscpi
 #
-# FINAL COURSE SPECIFICATION (not the earlier illustrative version):
+# FINAL SPECIFICATION:
 # pi_t = b0 + b1*pi_(t-1) + b2*pi_e_t + b3*gap_(t-1)
 #        + b4*Delta ln oil_t + b5*Delta ln q_(t-1)
 #        + b6*Delta ln import_price_t + b7*sc_t + error_t
-# No separate T^CAN in this final equation. Tariff extensions would be separate.
-# No coefficient is forced to have its theoretical sign.
+# Canadian counter-tariffs are not a separate regressor in this specification.
 # ============================================================================
 suppressPackageStartupMessages({
   library(dplyr); library(tidyr); library(readr); library(ggplot2)

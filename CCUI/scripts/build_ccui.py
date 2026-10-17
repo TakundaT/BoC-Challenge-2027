@@ -96,7 +96,7 @@ def build_ccui(
 ) -> pd.DataFrame:
     """
     Product 2: the CCUI. Combines three components on quarter-start date
-    (left join on the survey dates), each standardized, with equal weights:
+    (left join on the survey dates), each standardized, weighted by relevance:
       1. CSCE Uncertainty Indicator (sub-index from the survey)
       2. EPU
       3. Search attention (average of Google Trends keyword z-scores)
@@ -122,7 +122,7 @@ def build_ccui(
     keyword_z = pd.concat([zscore(out[k]) for k in keyword_cols], axis=1)
     out["search_attention_z"] = keyword_z.mean(axis=1)
 
-    # Equal weights across the three CCUI components
+    # Weighting across the three CCUI components
     out["ccui_raw"] = sum(w * out[col] for col, w in CCUI_WEIGHTS.items())
     out["ccui"] = minmax_100(out["ccui_raw"])
 

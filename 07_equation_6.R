@@ -12,7 +12,7 @@
 # quarter,pi,pi_e,output_gap,oil_price,q_real,import_price,sc
 # quarter: YYYY QN; other columns numeric; unavailable values blank.
 # pi: year-over-year change in quarterly-average CPI, percent (team convention).
-# Default outcome: Canada CPI excluding gasoline. pi_lag1 uses SAME measure.
+# Default outcome: year-over-year change in quarterly-average headline CPI (%). pi_lag1 uses SAME measure.
 # Automatic partial collection is available if data/eq6_supporting.csv exists:
 # quarter,sc if the raw CSCE file is present; otherwise also pi_e. It downloads
 # the Equation 4 import deflator, CPI, Brent, team REER and the
@@ -128,7 +128,7 @@ if (!file.exists(input) &&
   dir.create("cansim_cache",showWarnings=FALSE)
   options(cansim.cache_path="cansim_cache")
   cpi_raw <- janitor::clean_names(cansim::get_cansim("18-10-0004-01"))
-  label <- "All-items excluding gasoline"
+  label <- "All-items"
   labels <- unique(as.character(cpi_raw$products_and_product_groups))
   if(!label %in% labels) {
     print(labels[grepl("gasoline",labels,ignore.case=TRUE)])

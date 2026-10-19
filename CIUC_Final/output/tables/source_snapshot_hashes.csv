@@ -1,0 +1,7 @@
+"file","md5","exists"
+"data/raw/epu_monthly.csv","a70a78f464e61d7c559b3a64d6c9d85c",TRUE
+"data/raw/epu_quality_flags.csv","8eeea2e91d5cb3d434b31e0046be6149",TRUE
+"data/raw/external_candidates/wuican_fred_table_2026-07-31_unreviewed.csv","9659bd76869664c5b68ad67b44a43257",TRUE
+"data/raw/bos_workbook_quarterly.csv","f03e76b5c99f8c4c166cee581622c160",TRUE
+"data/raw/macro_workbook_quarterly.csv","791a0bf56d6d046bfae03e031f5f24aa",TRUE
+"data/reference/ccui_index_team_snapshot.csv","ccfcf659203cdc2c31bdbfff1977b574",TRUE

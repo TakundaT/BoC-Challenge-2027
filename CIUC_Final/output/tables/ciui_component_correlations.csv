@@ -1,0 +1,7 @@
+"pair","first","second","n_quarters","pearson_r"
+"EPU vs WUI","epu_only_z","wui_can_z",90,0.601234383140472
+"Prototype vs BOS investment intentions","ciui_epu_wui_std","BOS_INV",90,0.0418989286431637
+"Prototype vs investment growth","ciui_epu_wui_std","real_business_nr_tangible_qoq_log_pct",90,-0.0909893262178826
+"Prototype vs intellectual property investment","ciui_epu_wui_std","real_business_ip_qoq_log_pct",90,0.0273792537969758
+"Prototype vs business capital formation","ciui_epu_wui_std","real_business_gfcf_qoq_log_pct",90,-0.0818231928367054
+"EPU vs US VIX (external)","epu_only_z","us_vix_external_z",90,0.268149590305999

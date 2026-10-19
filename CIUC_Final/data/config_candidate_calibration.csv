@@ -1,0 +1,3 @@
+version,training_start,training_end,minimum_quarters,review_status
+core,,,12,PENDING_FACULTY_APPROVAL
+extended,,,8,PENDING_FACULTY_APPROVAL

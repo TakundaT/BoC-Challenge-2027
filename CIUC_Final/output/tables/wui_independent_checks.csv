@@ -1,0 +1,6 @@
+"check","n","max_abs_error","passes"
+"WUI_independent_wui_can",90,0,TRUE
+"WUI_independent_wui_can_z",90,4.94102536663377e-11,TRUE
+"WUI_independent_ciui_epu_wui_raw",90,4.94834173636605e-11,TRUE
+"WUI_independent_ciui_epu_wui_std",90,4.80883666220677e-11,TRUE
+"WUI_independent_ciui_epu_wui_0_100",90,4.8402171159978e-11,TRUE

@@ -1,0 +1,3 @@
+"component","start","end","n","mean","sample_sd"
+"Canadian EPU, log quarterly mean","2004Q1","2019Q4",64,5.01149441796381,0.594302080587027
+"US VIX, log quarterly mean; EXTERNAL","2004Q1","2019Q4",64,2.83753125885433,0.335522296855486

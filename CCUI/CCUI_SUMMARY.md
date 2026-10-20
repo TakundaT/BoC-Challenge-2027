@@ -6,13 +6,13 @@ We have built a quarterly Canadian Consumer Uncertainty Index (CCUI) spanning 20
 ## Methodology
 
 **Data sources:**
-- **CSCE Uncertainty Indicator** (50% weight): Average of four survey components from the BoC's quarterly SCE panel—inflation uncertainty, job loss expectation, income expectation, and financial outlook.
+- **Household risk subindex** (50% weight): `0.4·z(lose_job_avg) − 0.4·z(find_job_avg) + 0.2·z(inflation_uncertainty_short)` from the BoC's quarterly SCE panel (job loss/finding expectations averaged over the Y/P/S series), scaled 0–100 as `household_risk_index`.
 - **Economic Policy Uncertainty (25% weight)**: News-based index of policy uncertainty in Canada, log-transformed and standardized to reduce recent outliers.
 - **Search Attention (25% weight)**: Google Trends volume for recession, inflation, layoffs, mortgage rates, and cost of living, standardized.
 
 **Construction:**
 1. Standardize each component to mean 0, std dev 1 (z-scores).
-2. Compute weighted average: CCUI_raw = 0.50·CSCE_z + 0.25·EPU_z + 0.25·Search_z.
+2. Compute weighted average: CCUI_raw = 0.50·HouseholdRisk_z + 0.25·EPU_z + 0.25·Search_z.
 3. Rescale to 0–100 using the sample min and max.
 
 **Weight justification:** EPU draws on five sources (three US-owned), so it receives lower weight than the survey. The survey is the primary signal; EPU and search are independent modifiers.

@@ -32,8 +32,8 @@ TRIM = 0.15
 MAX_BREAKS = 4
 COVID_START = pd.Timestamp("2020-01-01")
 PAIR_LABELS = {
-    ("csce_z", "epu_z"): "CSCE-EPU",
-    ("csce_z", "search_attention_z"): "CSCE-Search",
+    ("household_risk_z", "epu_z"): "Risk-EPU",
+    ("household_risk_z", "search_attention_z"): "Risk-Search",
     ("epu_z", "search_attention_z"): "EPU-Search",
 }
 

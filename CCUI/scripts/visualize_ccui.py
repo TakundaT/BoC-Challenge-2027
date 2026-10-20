@@ -38,13 +38,12 @@ def load_inflation(path: str = "CCUI/data/raw/CPIStatsCan.csv") -> pd.DataFrame:
 def plot_ccui_and_components(df: pd.DataFrame, inflation_df: pd.DataFrame | None = None,
                               output_dir: str | None = None) -> None:
     """
-    Plot the CCUI alongside the CSCE Uncertainty Indicator and inflation (top),
-    and the four CSCE survey series (bottom).
+    Plot the CCUI alongside the household risk index and inflation (top),
+    and the household risk components (bottom).
 
     Args:
-        df: DataFrame from build_ccui() with columns date, ccui, csce_indicator,
-            inflation_uncertainty, job_loss_expectation, income_expectation,
-            financial_outlook
+        df: DataFrame from build_ccui() with columns date, ccui, household_risk_index,
+            lose_job_avg, find_job_avg, inflation_uncertainty_short
         inflation_df: Optional DataFrame with columns date and inflation (YoY %)
         output_dir: Directory to save the plot. If None, displays but doesn't save.
     """
@@ -52,8 +51,8 @@ def plot_ccui_and_components(df: pd.DataFrame, inflation_df: pd.DataFrame | None
 
     ax1.plot(df["date"], df["ccui"], linewidth=2.5, color="#1f77b4", label="CCUI")
     ax1.fill_between(df["date"], df["ccui"].min(), df["ccui"], alpha=0.2, color="#1f77b4")
-    ax1.plot(df["date"], df["csce_indicator"], linewidth=1.8, color="#ff7f0e",
-             linestyle="--", label="CSCE Uncertainty Indicator")
+    ax1.plot(df["date"], df["household_risk_index"], linewidth=1.8, color="#ff7f0e",
+             linestyle="--", label="Household Risk Index")
     
     if inflation_df is not None:
         # Plot inflation on a secondary y-axis
@@ -76,14 +75,13 @@ def plot_ccui_and_components(df: pd.DataFrame, inflation_df: pd.DataFrame | None
     ax1.grid(True, alpha=0.3)
     ax1.set_ylim([0, 100])
 
-    ax2.plot(df["date"], df["inflation_uncertainty"], label="Inflation Uncertainty", linewidth=1.5)
-    ax2.plot(df["date"], df["job_loss_expectation"], label="Job Loss Expectation", linewidth=1.5)
-    ax2.plot(df["date"], df["income_expectation"], label="Income Expectation", linewidth=1.5)
-    ax2.plot(df["date"], df["financial_outlook"], label="Financial Outlook", linewidth=1.5)
+    ax2.plot(df["date"], df["lose_job_avg"], label="Job Loss Expectation (avg Y/P/S)", linewidth=1.5)
+    ax2.plot(df["date"], df["find_job_avg"], label="Job Finding Expectation (avg Y/P/S)", linewidth=1.5)
+    ax2.plot(df["date"], df["inflation_uncertainty_short"], label="Inflation Uncertainty (short term)", linewidth=1.5)
 
     ax2.set_xlabel("Date", fontsize=11, fontweight="bold")
     ax2.set_ylabel("Component Value", fontsize=11, fontweight="bold")
-    ax2.set_title("CSCE Uncertainty Indicator Components (BoC Survey of Consumer Expectations)",
+    ax2.set_title("Household Risk Components (BoC Survey of Consumer Expectations)",
                   fontsize=13, fontweight="bold")
     ax2.legend(loc="best", fontsize=9)
     ax2.grid(True, alpha=0.3)
@@ -137,7 +135,7 @@ if __name__ == "__main__":
         plot_ccui_and_components(ccui, output_dir="CCUI/output/figures")
 
     print(f"\nFinal Statistics:")
-    print(f"  Latest CSCE Uncertainty Indicator: {ccui['csce_indicator'].iloc[-1]:.2f}")
+    print(f"  Latest household risk index: {ccui['household_risk_index'].iloc[-1]:.2f}")
     print(f"  Latest CCUI: {ccui['ccui'].iloc[-1]:.2f}")
     print(f"  Mean CCUI: {ccui['ccui'].mean():.2f}")
     print(f"  Std Dev: {ccui['ccui'].std():.2f}")

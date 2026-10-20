@@ -35,15 +35,21 @@ CCUI/
 ```
 
 ## Core index formula
+The survey side of the CCUI is a household income risk subindex (`scripts/build_ccui.py`), built from CES columns
+`CES_C2_UNCERTAINTY_SHORT_TERM`, `CES_C4A_LOSE_JOB_Y/P/S` and `CES_C4A_FIND_JOB_Y/P/S`
+(renamed in `scripts/data_cleaning.py` to `inflation_uncertainty_short`, `lose_job_y/p/s`, `find_job_y/p/s`;
+`CES_C3_NEXT_12`/`CES_C3_PAST_12` are carried along as `wage_growth_next_12/past_12` if present):
 ```
-CCUI(t) = 0.30 * InflationUncertainty
-       + 0.25 * JobLossExpectations
-       + 0.20 * ConsumerConfidenceRisk
-       + 0.15 * ForecastDisagreement
-       + 0.10 * Anxiety
+lose_job_avg = mean(lose_job_y, lose_job_p, lose_job_s)      # skipna
+find_job_avg = mean(find_job_y, find_job_p, find_job_s)      # skipna
+household_risk_raw   = 0.4*z(lose_job_avg) - 0.4*z(find_job_avg) + 0.2*z(inflation_uncertainty_short)
+household_risk_index = minmax_100(household_risk_raw)
+CCUI_raw = 0.50*z(household_risk_raw) + 0.25*epu_z + 0.25*search_attention_z
+CCUI     = minmax_100(CCUI_raw)
 ```
-
-Where `ConsumerConfidenceRisk` is the inverse of consumer confidence after standardization.
+Outputs in `data/processed/`: `csce_components.csv` (raw/aggregate/standardized components, `household_risk_raw`,
+`household_risk_index`) and `ccui_index.csv` (`date, household_risk_raw, household_risk_index, household_risk_z,
+epu_z, search_attention_z, ccui_raw, ccui`). A missing required CES column raises an error listing it.
 
 ## VS Code setup
 1. Open the repo in VS Code.

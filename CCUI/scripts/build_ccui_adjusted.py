@@ -15,8 +15,7 @@ import pandas as pd
 
 from build_ccui import (
     CCUI_WEIGHTS,
-    CSCE_COLS,
-    CSCE_SIGNS,
+    HOUSEHOLD_RISK_WEIGHTS,
     PROCESSED_DIR,
     build_csce_components,
     load_epu,
@@ -91,17 +90,16 @@ def build_realtime_ccui(
 ) -> pd.DataFrame:
     z = SCALERS[mode]
 
-    # CSCE: sign-adjusted component z-scores -> mean -> z again
+    # Household risk: standardized labor/inflation components -> weighted sum -> z again
     csce = build_csce_components(survey_df).copy()
     csce["date"] = pd.to_datetime(csce["date"])
     csce = csce.set_index("date")
-    z_cols = []
-    for col, sign in CSCE_SIGNS.items():
-        csce[f"{col}_z"] = sign * z(csce[col])
-        z_cols.append(f"{col}_z")
-    csce["csce_raw"] = csce[z_cols].mean(axis=1)
+    csce["lose_job_z"] = z(csce["lose_job_avg"])
+    csce["find_job_z"] = z(csce["find_job_avg"])
+    csce["infl_uncertainty_z"] = z(csce["inflation_uncertainty_short"])
+    csce["household_risk_raw"] = sum(w * csce[c] for c, w in HOUSEHOLD_RISK_WEIGHTS.items())
     out = csce.copy()
-    out["csce_z"] = z(out["csce_raw"])
+    out["household_risk_z"] = z(out["household_risk_raw"])
 
     # EPU: quarterly mean of monthly data (complete quarters only), then log
     epu_q = to_quarterly(epu_df, ["epu_index"])
@@ -139,7 +137,7 @@ def vintage(ccui: pd.DataFrame, as_of: str) -> pd.DataFrame:
 
 def save_realtime(ccui_exp: pd.DataFrame, ccui_fix: pd.DataFrame) -> None:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    cols = ["date", "csce_z", "epu_z", "search_attention_z", "ccui", "available_date"]
+    cols = ["date", "household_risk_z", "epu_z", "search_attention_z", "ccui", "available_date"]
     ccui_exp[cols].to_csv(PROCESSED_DIR / "ccui_realtime_expanding.csv", index=False)
     ccui_fix[cols].to_csv(PROCESSED_DIR / "ccui_realtime_fixedbase.csv", index=False)
     print(f"Saved real-time CCUI files to {PROCESSED_DIR}")

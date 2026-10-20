@@ -69,6 +69,17 @@ options(cansim.cache_path = "cansim_cache")
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
 
+# COVID impulse dummies: one dummy per quarter from 2020 Q2 to 2022 Q2
+# (9 quarters). Each equals 1 in its own quarter and 0 otherwise, so every
+# pandemic-period quarter gets its own intercept and none of them shapes
+# the other coefficients. All are set to 0 in the forecast.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))      # d_2020q2 ... d_2022q2
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
+covid_zero  <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+covid_terms <- paste(covid_dummies, collapse = " + ")
+
 # StatCan ref_date is "YYYY-MM" (month, not quarter), so parse as year-month first
 to_quarter <- function(ref_date) {
   as.yearqtr(as.yearmon(ref_date, "%Y-%m"))
@@ -362,10 +373,10 @@ p_growth <- eq1b_raw %>%
 print(p_growth)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/eq1B_2A_real_exports_non_us.png", p_exports_alt, width = 8, height = 5, dpi = 300)
-ggsave("plots/eq1B_2B_foreign_demand.png",      p_fd,          width = 8, height = 5, dpi = 300)
-ggsave("plots/eq1B_2C_non_us_share.png",        p_us_share,    width = 8, height = 5, dpi = 300)
-ggsave("plots/eq1B_2D_growth.png",              p_growth,      width = 8, height = 8, dpi = 300)
+ggsave("plots/1B_2A_real_exports_non_us.png", p_exports_alt, width = 8, height = 5, dpi = 300)
+ggsave("plots/1B_2B_foreign_demand.png",      p_fd,          width = 8, height = 5, dpi = 300)
+ggsave("plots/1B_2C_non_us_share.png",        p_us_share,    width = 8, height = 5, dpi = 300)
+ggsave("plots/1B_2D_growth.png",              p_growth,      width = 8, height = 8, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -385,11 +396,14 @@ eq1b <- eq1b_raw %>%
     dln_q_lag1     = dplyr::lag(dln_q),
     dln_x_alt_lag1 = dplyr::lag(dln_x_alt),
 
-    # Change in the US tariff (percentage points), for Model 4 (robustness)
-    d_tariff = tariff_us - dplyr::lag(tariff_us),
+    # Log change in the tariff-inclusive price factor, ln(1 + T/100), for
+    # Model 4. Approximately the tariff change in percentage points / 100,
+    # but in log-difference units like the other regressors. ln(T) itself is
+    # not used: T is near 0.1% before 2025, so tiny wobbles become huge
+    # percentage changes and the 2025 jump would be scaled arbitrarily.
+    d_tariff = log(1 + tariff_us / 100) - dplyr::lag(log(1 + tariff_us / 100)),
 
-    d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
-    d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
+    !!!covid_dummy_exprs,
 
     D_gfc   = as.numeric(quarter >= as.yearqtr("2009 Q1")),
     D_covid = as.numeric(quarter >= as.yearqtr("2020 Q1") &
@@ -466,7 +480,7 @@ run_diagnostics(m_base, "Model 1: Equation 1B (course specification)")
 
 # Model 2: plus COVID impulse dummies (2020 Q2 collapse, Q3 rebound)
 m_covid <- lm(
-  dln_x_alt ~ dln_fd + dln_q_lag1 + tariff_us + dln_x_alt_lag1 + d_2020q2 + d_2020q3,
+  as.formula(paste("dln_x_alt ~ dln_fd + dln_q_lag1 + tariff_us + dln_x_alt_lag1 +", covid_terms)),
   data = eq1b
 )
 run_diagnostics(m_covid, "Model 2: Equation 1B + COVID dummies")
@@ -482,7 +496,7 @@ m_covid_window <- lm(
 )
 run_diagnostics(m_covid_window, "Model 3: Equation 1B + COVID-window slope on foreign demand")
 
-# Model 4 (robustness check): Model 3 with the CHANGE in the US tariff
+# Model 4 (robustness check): Model 3 with the LOG CHANGE in the US tariff
 # instead of its level. With the level, a tariff that stays at 3% adds
 # about 5.7 points of non-US export growth EVERY quarter (diversion that
 # never stops). With the change, a tariff increase raises growth in the
@@ -492,7 +506,7 @@ m_dtariff <- lm(
   dln_x_alt ~ dln_fd + dln_fd:D_covid + D_covid + dln_q_lag1 + d_tariff + dln_x_alt_lag1,
   data = eq1b
 )
-run_diagnostics(m_dtariff, "Model 4: Model 3 with the CHANGE in the US tariff")
+run_diagnostics(m_dtariff, "Model 4: Model 3 with the LOG CHANGE in the US tariff")
 
 cat("\nModel 3 (tariff level) vs Model 4 (tariff change): adjusted R-squared",
     round(summary(m_covid_window)$adj.r.squared, 4), "vs",
@@ -529,7 +543,7 @@ print(anova(m_base, m_break_covid))
 # ------------------------------------------------------------
 
 # Model used for interpretation and forecasting: Model 4.
-# Why Model 4 (tariff CHANGE) and not the course specification (tariff LEVEL):
+# Why Model 4 (tariff LOG CHANGE) and not the course specification (tariff LEVEL):
 #  1. The ADF test finds the tariff level non-stationary (p = 0.98); the
 #     course rule is to use stationary data, and the change is stationary.
 #  2. It fits better (higher adjusted R-squared, lower AIC; see the
@@ -554,7 +568,7 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
   labs(title = "Equation 1B Residuals (final model)", x = "Quarter", y = "Residual") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/eq1B_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/1B_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 1B residuals (final model)")
 
@@ -686,7 +700,7 @@ if (any(is.na(forecast_inputs))) {
     newdata <- tibble(
       dln_fd = dln_fd, dln_q_lag1 = dln_q_lag1, tariff_us = tariff,
       d_tariff = d_tariff, dln_x_alt_lag1 = dln_x_alt_lag1,
-      d_2020q2 = 0, d_2020q3 = 0, D_covid = 0
+      !!!covid_zero, D_covid = 0
     )
     as.numeric(predict(model, newdata = newdata))
   }
@@ -700,7 +714,7 @@ if (any(is.na(forecast_inputs))) {
       dln_fd         = log(1 + foreign_demand_growth_q3_pct / 100),
       dln_q_lag1     = last_obs$dln_q,
       tariff         = tariff_q3_2026,
-      d_tariff       = tariff_q3_2026 - last_obs$tariff_us,
+      d_tariff       = log(1 + tariff_q3_2026 / 100) - log(1 + last_obs$tariff_us / 100),
       dln_x_alt_lag1 = last_obs$dln_x_alt
     )
     x_q3 <- last_obs$x_alt_real * exp(dlnx_q3)
@@ -718,7 +732,7 @@ if (any(is.na(forecast_inputs))) {
           dln_fd         = log(1 + foreign_demand_growth_q4_pct / 100),
           dln_q_lag1     = dln_q_q3,
           tariff         = .x,
-          d_tariff       = .x - tariff_q3_2026,
+          d_tariff       = log(1 + .x / 100) - log(1 + tariff_q3_2026 / 100),
           dln_x_alt_lag1 = dlnx_q3
         )),
         growth_q4_pct = round(100 * dlnx_q4, 2),

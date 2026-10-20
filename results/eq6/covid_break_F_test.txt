@@ -1,0 +1,11 @@
+Analysis of Variance Table
+
+Model 1: pi ~ pi_lag1 + pi_e + gap_lag1 + dln_oil + dln_q_lag1 + dln_import + 
+    sc
+Model 2: pi ~ (pi_lag1 + pi_e + gap_lag1 + dln_oil + dln_q_lag1 + dln_import + 
+    sc) * covid_window
+  Res.Df    RSS Df Sum of Sq      F  Pr(>F)  
+1     29 3.7537                              
+2     21 1.6964  8    2.0573 3.1835 0.01584 *
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1

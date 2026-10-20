@@ -80,6 +80,17 @@ options(cansim.cache_path = "cansim_cache")
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
 
+# COVID impulse dummies: one dummy per quarter from 2020 Q2 to 2022 Q2
+# (9 quarters). Each equals 1 in its own quarter and 0 otherwise, so every
+# pandemic-period quarter gets its own intercept and none of them shapes
+# the other coefficients. All are set to 0 in the forecast.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))      # d_2020q2 ... d_2022q2
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
+covid_zero  <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+covid_terms <- paste(covid_dummies, collapse = " + ")
+
 to_quarter <- function(ref_date) {
   as.yearqtr(as.yearmon(ref_date, "%Y-%m"))
 }
@@ -296,9 +307,9 @@ p_growth <- eq3_raw %>%
 print(p_growth)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/eq3_2A_consumption_income.png", p_levels, width = 8, height = 5, dpi = 300)
-ggsave("plots/eq3_2B_saving_rate.png",        p_saving, width = 8, height = 5, dpi = 300)
-ggsave("plots/eq3_2C_growth.png",             p_growth, width = 8, height = 7, dpi = 300)
+ggsave("plots/3_2A_consumption_income.png", p_levels, width = 8, height = 5, dpi = 300)
+ggsave("plots/3_2B_saving_rate.png",        p_saving, width = 8, height = 5, dpi = 300)
+ggsave("plots/3_2C_growth.png",             p_growth, width = 8, height = 7, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -313,7 +324,8 @@ eq3 <- eq3_raw %>%
     dln_c     = ln_c - dplyr::lag(ln_c),
     dln_ydisp = ln_ydisp - dplyr::lag(ln_ydisp),
 
-    d_unc = unc - dplyr::lag(unc),
+    # Log change in uncertainty (EPU level is I(1)); about the % change / 100
+    d_unc = log(unc) - dplyr::lag(log(unc)),
 
     # Smoothed income growth: average of the last 4 quarters.
     # Quarterly disposable income is noisy (tax timing, transfers),
@@ -326,8 +338,7 @@ eq3 <- eq3_raw %>%
     dln_c_lag1 = dplyr::lag(dln_c),
 
     # COVID impulse dummies: collapse in 2020 Q2, rebound in 2020 Q3
-    d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
-    d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
+    !!!covid_dummy_exprs,
 
     D_gfc   = as.numeric(quarter >= as.yearqtr("2009 Q1")),
     D_covid = as.numeric(quarter >= as.yearqtr("2020 Q1") &
@@ -421,23 +432,25 @@ run_diagnostics(m_base, "Model 1: Equation 3 (course specification)")
 # Model 2: plus COVID impulse dummies. 2020 is extreme for this equation:
 # consumption collapsed while disposable income ROSE (CERB and other
 # transfers), which breaks the usual income-consumption link.
-m_covid <- lm(make_formula("dln_ydisp + r_gap_lag1 + unc + dln_c_lag1 + d_2020q2 + d_2020q3"),
+m_covid <- lm(make_formula(paste("dln_ydisp + r_gap_lag1 + unc + dln_c_lag1 +", covid_terms)),
               data = eq3)
 run_diagnostics(m_covid, "Model 2: Equation 3 + COVID dummies")
 
 # Model 3: as Model 2 but uncertainty in first differences
 # (the EPU level was non-stationary in Equation 2)
-m_covid_dunc <- lm(make_formula("dln_ydisp + r_gap_lag1 + d_unc + dln_c_lag1 + d_2020q2 + d_2020q3"),
+m_covid_dunc <- lm(make_formula(paste("dln_ydisp + r_gap_lag1 + d_unc + dln_c_lag1 +", covid_terms)),
                    data = eq3)
 run_diagnostics(m_covid_dunc, "Model 3: Equation 3 + COVID dummies, uncertainty in first differences")
 
 # Model 4: income gets a separate slope in the COVID window, because
 # pandemic transfers raised income without raising spending
 m_covid_window <- lm(
-  make_formula("dln_ydisp + dln_ydisp:D_covid + D_covid + r_gap_lag1 + unc + dln_c_lag1 + d_2020q2 + d_2020q3"),
+  # No impulse dummies here: they now cover 2020 Q2 to 2022 Q2, which would
+  # leave the COVID-window terms identified from 2020 Q1 alone.
+  make_formula("dln_ydisp + dln_ydisp:D_covid + D_covid + r_gap_lag1 + unc + dln_c_lag1"),
   data = eq3
 )
-run_diagnostics(m_covid_window, "Model 4: Equation 3 + COVID dummies + COVID-window slope on income")
+run_diagnostics(m_covid_window, "Model 4: Equation 3 + COVID-window slope on income")
 
 # Models 5 and 6 drop the whole COVID window (2020 Q1 to 2021 Q4) from
 # the sample instead of using dummies. Transfers raised income while
@@ -501,7 +514,7 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
   labs(title = "Equation 3 Residuals (final model)", x = "Quarter", y = "Residual") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/eq3_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/3_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 3 residuals (final model)")
 
@@ -654,7 +667,7 @@ if (any(is.na(needed))) {
     newdata <- tibble(
       dln_ydisp = dln_ydisp, r_gap_lag1 = r_gap_lag1, unc = unc,
       d_unc = d_unc, tariff_can = tariff, dln_c_lag1 = dln_c_lag1,
-      d_2020q2 = 0, d_2020q3 = 0, D_covid = 0
+      !!!covid_zero, D_covid = 0
     )
     as.numeric(predict(m_final, newdata = newdata))
   }
@@ -663,7 +676,7 @@ if (any(is.na(needed))) {
     dln_ydisp  = log(1 + ydisp_growth_q3_pct / 100),
     r_gap_lag1 = last_obs$r_gap,
     unc        = epu_q3 / 100,
-    d_unc      = epu_q3 / 100 - last_obs$unc,   # Q3 uncertainty minus Q2
+    d_unc      = log(epu_q3 / 100) - log(last_obs$unc),   # Q3 vs Q2, log change
     tariff     = if (tariff_in_model) tariff_can_q3_2026 else 0,
     dln_c_lag1 = last_obs$dln_c
   )
@@ -686,7 +699,7 @@ if (any(is.na(needed))) {
         dln_ydisp  = log(1 + ydisp_growth_q4_pct / 100),
         r_gap_lag1 = r_gap_q3,
         unc        = epu_q4 / 100,
-        d_unc      = (epu_q4 - epu_q3) / 100,   # 0: Q4 held at Q3 (random walk)
+        d_unc      = log(epu_q4 / epu_q3),   # 0: Q4 held at Q3 (random walk)
         tariff     = .x,
         dln_c_lag1 = dlnc_q3
       )),

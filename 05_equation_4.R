@@ -75,6 +75,17 @@ options(cansim.cache_path = "cansim_cache")
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
 
+# COVID impulse dummies: one dummy per quarter from 2020 Q2 to 2022 Q2
+# (9 quarters). Each equals 1 in its own quarter and 0 otherwise, so every
+# pandemic-period quarter gets its own intercept and none of them shapes
+# the other coefficients. All are set to 0 in the forecast.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))      # d_2020q2 ... d_2022q2
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
+covid_zero  <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+covid_terms <- paste(covid_dummies, collapse = " + ")
+
 to_quarter <- function(ref_date) {
   as.yearqtr(as.yearmon(ref_date, "%Y-%m"))
 }
@@ -249,8 +260,8 @@ p_us_share <- eq4_raw %>%
 print(p_us_share)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/eq4_2A_imports.png",  p_imports,  width = 8, height = 5, dpi = 300)
-ggsave("plots/eq4_2B_us_share.png", p_us_share, width = 8, height = 5, dpi = 300)
+ggsave("plots/4_2A_imports.png",  p_imports,  width = 8, height = 5, dpi = 300)
+ggsave("plots/4_2B_us_share.png", p_us_share, width = 8, height = 5, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -272,8 +283,7 @@ eq4 <- eq4_raw %>%
     dln_m_us_lag1  = dplyr::lag(dln_m_us),
     dln_m_alt_lag1 = dplyr::lag(dln_m_alt),
 
-    d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
-    d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
+    !!!covid_dummy_exprs,
 
     D_gfc   = as.numeric(quarter >= as.yearqtr("2009 Q1")),
     D_covid = as.numeric(quarter >= as.yearqtr("2020 Q1") &
@@ -298,7 +308,7 @@ p_growth <- eq4 %>%
        subtitle = sample_label, x = "Quarter", y = "Quarterly log change") +
   theme_minimal()
 print(p_growth)
-ggsave("plots/eq4_2C_growth.png", p_growth, width = 8, height = 9, dpi = 300)
+ggsave("plots/4_2C_growth.png", p_growth, width = 8, height = 9, dpi = 300)
 
 # ============================================================
 # STEP 3: TEST STATIONARITY (ADF)
@@ -382,7 +392,7 @@ estimate_import_equation <- function(dep, dep_lag, eq_name) {
   f    <- function(extra = "") as.formula(paste(dep, "~", rhs, extra, tariff_term))
 
   m_base  <- lm(f(), data = eq4)
-  m_covid <- lm(f("+ d_2020q2 + d_2020q3"), data = eq4)
+  m_covid <- lm(f(paste("+", covid_terms)), data = eq4)
 
   run_diagnostics(m_base,  paste0("Model 1: Equation ", eq_name, " (course specification)"))
   run_diagnostics(m_covid, paste0("Model 2: Equation ", eq_name, " + COVID dummies"))
@@ -557,7 +567,7 @@ forecast_imports <- function(model, level_col, dln_col, lag_col, label) {
 
   predict_dln <- function(dln_y, dln_q, tariff, lag_value) {
     newdata <- tibble(dln_y = dln_y, dln_q = dln_q, tariff_can = tariff,
-                      d_2020q2 = 0, d_2020q3 = 0)
+                      !!!covid_zero)
     newdata[[lag_col]] <- lag_value
     as.numeric(predict(model, newdata = newdata))
   }

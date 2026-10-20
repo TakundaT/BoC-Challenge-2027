@@ -1,6 +1,5 @@
 # ============================================================================
 # 07_equation_6.R — Inflation / Phillips curve
-# Matches the team's R libraries and the professor's nine-step workflow.
 # Run from the repository root: source("07_equation_6.R")
 #
 # Install once:
@@ -68,6 +67,14 @@ suppressPackageStartupMessages({
 })
 start_q <- as.yearqtr("1995 Q1", "%Y Q%q")
 end_q <- as.yearqtr("2026 Q2", "%Y Q%q")
+
+# COVID impulse dummies, 2020 Q2 to 2022 Q2 (one per quarter), the same set as
+# Equations 1A to 5. The main model ("covid") uses all nine, so Equation 6
+# treats the pandemic exactly like the other equations.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
 dir.create("data", showWarnings = FALSE)
 out <- "results/eq6"
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
@@ -310,8 +317,7 @@ eq6 <- raw %>% arrange(quarter) %>% mutate(
   dln_import=log(import_price)-dplyr::lag(log(import_price)),
   dln_import_deflator=if("import_deflator" %in% names(raw))
     log(import_deflator)-dplyr::lag(log(import_deflator)) else NA_real_,
-  d_2020q2=as.numeric(quarter==as.yearqtr("2020 Q2")),
-  d_2020q3=as.numeric(quarter==as.yearqtr("2020 Q3"))) %>%
+  !!!covid_dummy_exprs) %>%
   filter(quarter>=start_q,quarter<=end_q)
 # Unscaled log differences match Equation 3 and the slides. A 1% price change
 # corresponds to about .01 times its coefficient in inflation percentage points.
@@ -331,7 +337,9 @@ cat("Full-model sample:",format(min(dat$quarter)),"to",format(max(dat$quarter)),
 # STEP 6: OLS — COURSE MODEL FIRST, NO AUTOMATIC MODEL SWITCH
 f <- reformulate(rhs, response="pi")
 m_base <- lm(f,data=dat,na.action=na.fail)
-m_covid <- lm(update(f,.~.+d_2020q2+d_2020q3),data=dat,na.action=na.fail)
+# Main model: course equation + the nine COVID impulse dummies (2020 Q2 to 2022 Q2)
+m_covid <- lm(reformulate(c(rhs, covid_dummies), response="pi"),
+              data=dat,na.action=na.fail)
 models <- list(course=m_base,covid=m_covid)
 if("import_deflator" %in% names(raw) &&
    all(is.finite(dat$dln_import_deflator))) {
@@ -362,7 +370,16 @@ diagnose <- function(m,name) {
          bg1_p=bgtest(m,order=1)$p.value,bg4_p=bgtest(m,order=4)$p.value,
          bp_p=bptest(m)$p.value)
 }
-save_csv(bind_rows(lapply(names(models),function(n)diagnose(models[[n]],n))),"diagnostics.csv")
+diag_table <- bind_rows(lapply(names(models),function(n)diagnose(models[[n]],n)))
+save_csv(diag_table,"diagnostics.csv")
+cat("\n===== Equation 6: fit and diagnostics (p-values; below 0.05 = problem) =====\n")
+print(diag_table %>% mutate(across(where(is.numeric), ~ round(.x, 3))), width = Inf)
+for (name in names(models)) {
+  cat("\n==================== Equation 6, model:", name,
+      "(Newey-West, 4 lags) ====================\n")
+  print(coeftest(models[[name]],
+                 vcov. = NeweyWest(models[[name]], lag = 4, prewhite = FALSE, adjust = TRUE)))
+}
 save_csv(as.data.frame(cor(dat[,rhs])) %>% tibble::rownames_to_column("variable"),"correlations.csv")
 # HAC changes uncertainty estimates; it does not fix endogeneity or dynamic bias.
 # A passing diagnostic does not prove exogeneity or select the final model.
@@ -380,6 +397,8 @@ dat$covid_window <- as.numeric(dat$quarter>=as.yearqtr("2020 Q1") &
 break_fit <- lm(as.formula(paste("pi ~ (",paste(rhs,collapse=" + "),") * covid_window")),data=dat)
 if(!anyNA(coef(break_fit)) && df.residual(break_fit)>10) {
   capture.output(anova(m_base,break_fit),file=file.path(out,"covid_break_F_test.txt"))
+  cat("\n===== COVID-window break test (2020 Q1 to 2021 Q4) =====\n")
+  print(anova(m_base,break_fit))
 } else writeLines("COVID interaction test not estimable with adequate rank/df.",
                   file.path(out,"covid_break_F_test.txt"))
 # Classical nested F test assumes appropriate error structure; exploratory only.
@@ -390,7 +409,7 @@ saveRDS(list(models=models,data=dat,definition="year-over-year change of quarter
         file.path(out,"eq6_models.rds"))
 writeLines(c(
   paste("Full equation sample:",format(min(dat$quarter)),"to",format(max(dat$quarter)),"n =",nrow(dat)),
-  "Baseline retains all terms in the final course equation. COVID dummies are a robustness model.",
+  "Main model adds nine COVID impulse dummies (2020 Q2 to 2022 Q2), as in Equations 1A to 5; the course equation without dummies is the benchmark.",
   "CSCE expectations shorten the sample. Earlier missing expectations were not imputed.",
   "Supply measure is GSCPI. A CSBC obstacle-share alternative requires a separately labelled short-sample model.",
   "Import prices and REER may overlap. Check VIF and economic interpretation.",
@@ -408,31 +427,144 @@ writeLines(c(
 # Each scenario must start immediately after the last estimation quarter and
 # have a complete uninterrupted quarterly path. No fabricated forecasts.
 fp <- "data/eq6_forecast_inputs.csv"
-if(file.exists(fp)) {
-  fi <- read_csv(fp,show_col_types=FALSE)
-  needed <- c("quarter","scenario",setdiff(rhs,"pi_lag1"))
-  if(!all(needed %in% names(fi))) stop("Forecast columns missing")
-  fi$quarter <- as.yearqtr(fi$quarter,"%Y Q%q")
-  if(anyNA(fi$quarter)||anyNA(fi$scenario)) stop("Invalid forecast quarter/scenario")
-  results <- list()
+
+# ---- Build the forecast inputs if the file does not exist --------------------
+# Delete data/eq6_forecast_inputs.csv to rebuild after new releases (CSCE Q3
+# survey, BoC Q2 output gap in the Oct 28 MPR, new Brent/REER months).
+build_eq6_forecast_inputs <- function(dat, raw) {
+  q1 <- as.yearqtr("2026 Q1"); q2 <- as.yearqtr("2026 Q2"); q3 <- as.yearqtr("2026 Q3")
+  if (tail(dat$quarter, 1) != q2)
+    stop("Inputs below assume estimation ends in 2026 Q2; it ends in ", format(tail(dat$quarter, 1)))
+  fred_q <- function(code) {
+    x <- quantmod::getSymbols(code, src = "FRED", auto.assign = FALSE)
+    tibble(month = as.yearmon(zoo::index(x)), value = as.numeric(x[, 1])) %>%
+      filter(is.finite(value)) %>% mutate(quarter = as.yearqtr(month)) %>%
+      group_by(quarter) %>% summarise(n = n(), value = mean(value), .groups = "drop")
+  }
+  pick <- function(tbl, q, name) {
+    r <- tbl %>% filter(quarter == q)
+    if (!nrow(r)) stop(name, ": no data for ", format(q))
+    cat(sprintf("  %-30s %s: %.3f (%d months)\n", name, format(q), r$value, r$n)); r$value
+  }
+  cat("\n===== Equation 6 forecast inputs =====\n")
+  # Expected inflation: CSCE 1-year-ahead; Q3 survey if present, else held at Q2.
+  pe <- raw %>% filter(is.finite(pi_e)) %>% arrange(quarter)
+  pi_e_q3 <- if (q3 %in% pe$quarter) pe$pi_e[pe$quarter == q3] else tail(pe$pi_e, 1)
+  cat(sprintf("  %-30s Q3 and Q4: %.2f%%\n", "CSCE 1-yr expectations", pi_e_q3))
+  # Output gap, lagged: BoC Q2 if published, else Equation 5 nowcast; Q3 from
+  # Equation 5 (06_equation_5.R, Oct 20, 2026 run), the same in every scenario.
+  gap_q2 <- if (any(raw$quarter == q2 & is.finite(raw$output_gap)))
+    raw$output_gap[raw$quarter == q2] else -0.55
+  gap_q3 <- -0.39
+  cat(sprintf("  %-30s Q2: %.2f, Q3: %.2f\n", "Output gap (Equation 5)", gap_q2, gap_q3))
+  # Brent: FRED monthly for Q2/Q3; Q4 = US$105, EIA STEO (Oct 6, 2026).
+  brent <- fred_q("MCOILBRENTEU")
+  b2 <- pick(brent, q2, "Brent (FRED MCOILBRENTEU)"); b3 <- pick(brent, q3, "Brent (FRED MCOILBRENTEU)")
+  b4 <- 105
+  # REER (enters lagged): monthly FRED, same family as Equations 1 and 4.
+  reer <- fred_q("CCRETT01CAM661N")
+  r1 <- pick(reer, q1, "REER (FRED CCRETT01CAM661N)"); r2 <- pick(reer, q2, "REER (FRED CCRETT01CAM661N)")
+  r3 <- pick(reer, q3, "REER (FRED CCRETT01CAM661N)")
+  # Supply chain: GSCPI Jul-Sep 2026 from the workbook; Q4 held at Q3.
+  gm <- readxl::read_excel(gscpi_file, sheet = "GSCPI Monthly Data", col_types = "text") %>%
+    transmute(date = as.Date(Date, "%d-%b-%Y"), value = suppressWarnings(as.numeric(GSCPI))) %>%
+    filter(!is.na(date), is.finite(value))
+  sc3 <- gm %>% filter(as.yearqtr(date) == q3) %>% pull(value)
+  if (!length(sc3)) stop("GSCPI has no 2026 Q3 months; download the latest file")
+  sc3 <- mean(sc3)
+  cat(sprintf("  %-30s Q3 and Q4: %.3f\n", "GSCPI", sc3))
+  # Import prices = sample-average trend + US import share x change in T^CAN.
+  # T^CAN (00_tariff_can.R, as Equations 3-4): Q2 0.820, Q3 0.207; Q4 scenarios.
+  # US share of real imports, 2026 Q2 (Equation 4): 94,456 / (94,456 + 66,698).
+  # Caveat: the trade price index excludes duties, so this treats the input as
+  # a duty-inclusive import price.
+  trend <- mean(dat$dln_import); us_share <- 94456 / (94456 + 66698)
+  t4 <- c(lower = 0, same = 0.830, higher = 1.872)
+  cat(sprintf("  %-30s trend %.4f per quarter, US share %.3f\n", "Import prices", trend, us_share))
+  bind_rows(lapply(names(t4), function(sc) tibble(
+    quarter = c("2026 Q3", "2026 Q4"), scenario = sc,
+    pi_e = c(pi_e_q3, pi_e_q3), gap_lag1 = c(gap_q2, gap_q3),
+    dln_oil = c(log(b3 / b2), log(b4 / b3)),
+    dln_q_lag1 = c(log(r2 / r1), log(r3 / r2)),
+    dln_import = c(trend + us_share * (0.207 - 0.820) / 100,
+                   trend + us_share * (t4[[sc]] - 0.207) / 100),
+    sc = c(sc3, sc3))))
+}
+if (!file.exists(fp)) {
+  write_csv(build_eq6_forecast_inputs(dat, raw), fp)
+  message("Built ", fp)
+}
+
+fi <- read_csv(fp, show_col_types = FALSE)
+needed <- c("quarter","scenario",setdiff(rhs,"pi_lag1"))
+if(!all(needed %in% names(fi))) stop("Forecast columns missing")
+fi$quarter <- as.yearqtr(fi$quarter,"%Y Q%q")
+if(anyNA(fi$quarter)||anyNA(fi$scenario)) stop("Invalid forecast quarter/scenario")
+zero_dummies <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+
+# ---- Actual inflation for forecast quarters already published ----------------
+# Headline CPI (StatCan 18-10-0004-01, Canada, All-items), y/y change of the
+# quarterly average, the same definition as pi. A quarter counts as actual only
+# when all three months are published. Actual values replace the forecast for
+# that quarter and become the lagged inflation for the next quarter.
+actual_pi <- tryCatch({
+  if (!requireNamespace("cansim", quietly = TRUE)) stop("cansim not installed")
+  dir.create("cansim_cache", showWarnings = FALSE)
+  options(cansim.cache_path = "cansim_cache")
+  cpi_all <- janitor::clean_names(cansim::get_cansim("18-10-0004-01"))
+  cm_all <- cpi_all %>%
+    filter(as.character(geo) == "Canada",
+           as.character(products_and_product_groups) == "All-items") %>%
+    transmute(date = as.Date(paste0(substr(ref_date, 1, 7), "-01")), value = value)
+  cpi_to_quarterly_yoy(cm_all) %>% filter(is.finite(value)) %>%
+    transmute(quarter, pi_actual = value)
+}, error = function(e) {
+  message("Could not load actual CPI (", conditionMessage(e), "); using model forecasts only")
+  tibble(quarter = as.yearqtr(character()), pi_actual = numeric())
+})
+
+results <- list()
+for (mname in c("covid","course")) {   # main model first, course benchmark second
   for(case in unique(fi$scenario)) {
     path <- fi %>% filter(scenario==case) %>% arrange(quarter)
     if(anyDuplicated(path$quarter) ||
        abs(as.numeric(path$quarter[1])-as.numeric(tail(dat$quarter,1))-.25)>1e-8 ||
        any(abs(diff(as.numeric(path$quarter))-.25)>1e-8)) stop("Forecast path must be contiguous")
-    if(!all(vapply(path[setdiff(rhs,"pi_lag1")],is.numeric,logical(1))) ||
-       any(!is.finite(as.matrix(path[setdiff(rhs,"pi_lag1")])))) stop("Missing/invalid forecast drivers")
     previous <- tail(dat$pi,1)
-    path$pi_forecast <- NA_real_
+    path$pi_model <- NA_real_; path$pi_forecast <- NA_real_; path$source <- "forecast"
     for(j in seq_len(nrow(path))) {
-      new <- path[j,];new$pi_lag1 <- previous
-      path$pi_forecast[j] <- as.numeric(predict(m_base,newdata=new))
-      previous <- path$pi_forecast[j]
+      new <- bind_cols(path[j,], as_tibble(zero_dummies)); new$pi_lag1 <- previous
+      path$pi_model[j] <- as.numeric(predict(models[[mname]],newdata=new))
+      act <- actual_pi$pi_actual[actual_pi$quarter == path$quarter[j]]
+      if (length(act) == 1) {          # published: use the actual value
+        path$pi_forecast[j] <- act; path$source[j] <- "actual"
+      } else {
+        path$pi_forecast[j] <- path$pi_model[j]
+      }
+      previous <- path$pi_forecast[j]  # next quarter's lag = actual if known
     }
-    results[[case]] <- path
+    results[[paste(mname, case)]] <- path %>% mutate(model = mname)
   }
-  save_csv(bind_rows(results),"conditional_forecasts.csv")
-  # Forecasts are y/y inflation of quarterly-average CPI, not q/q CPI changes.
-  # No multi-step interval is claimed; regressor and parameter uncertainty remain.
-} else message("Step 9 skipped: provide real scenario drivers in ",fp)
+}
+fc <- bind_rows(results)
+save_csv(fc,"conditional_forecasts.csv")
+cat("\n===== Equation 6 forecast: headline CPI inflation, y/y % =====\n")
+cat("Main model = 'covid' (nine COVID dummies, as Equations 1A to 5); 'course' = benchmark\n")
+cat("2026 Q2 actual:", round(tail(dat$pi, 1), 2), "\n")
+known <- fc %>% filter(source == "actual") %>% distinct(quarter, pi_forecast, .keep_all = TRUE)
+if (nrow(known)) {
+  for (k in seq_len(nrow(known))) {
+    mod_q <- fc %>% filter(quarter == known$quarter[k], model == "covid") %>% pull(pi_model)
+    cat(format(known$quarter[k], "%Y Q%q"), "actual:", round(known$pi_forecast[k], 2),
+        "(published; main model would have predicted", round(mod_q[1], 2),
+        ") -> used as lagged inflation for the next quarter\n")
+  }
+}
+print(fc %>% transmute(model, scenario,
+                       quarter = paste0(format(quarter, "%Y Q%q"),
+                                        ifelse(source == "actual", " (actual)", "")),
+                       pi_forecast = round(pi_forecast, 2)) %>%
+        tidyr::pivot_wider(names_from = quarter, values_from = pi_forecast), width = Inf)
+# Forecasts are y/y inflation of quarterly-average CPI, not q/q CPI changes.
+# No multi-step interval is claimed; regressor and parameter uncertainty remain.
 message("Equation 6 outputs saved to ",out," and plots/eq6_*.png")

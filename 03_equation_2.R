@@ -76,6 +76,17 @@ options(cansim.cache_path = "cansim_cache")
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
 
+# COVID impulse dummies: one dummy per quarter from 2020 Q2 to 2022 Q2
+# (9 quarters). Each equals 1 in its own quarter and 0 otherwise, so every
+# pandemic-period quarter gets its own intercept and none of them shapes
+# the other coefficients. All are set to 0 in the forecast.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))      # d_2020q2 ... d_2022q2
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
+covid_zero  <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+covid_terms <- paste(covid_dummies, collapse = " + ")
+
 # StatCan ref_date is "YYYY-MM" (month, not quarter), so parse as year-month first
 to_quarter <- function(ref_date) {
   as.yearqtr(as.yearmon(ref_date, "%Y-%m"))
@@ -319,11 +330,11 @@ p_oil <- base_plot(eq2_raw, p_oil, "WTI Crude Oil Price", "USD per barrel")
 print(p_oil)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/eq2_2A_investment.png",   p_investment, width = 9, height = 5, dpi = 300)
-ggsave("plots/eq2_2B_real_rates.png",   p_rates,      width = 8, height = 5, dpi = 300)
-ggsave("plots/eq2_2C_rate_gap.png",     p_gap,        width = 8, height = 5, dpi = 300)
-ggsave("plots/eq2_2D_uncertainty.png",  p_unc,        width = 8, height = 5, dpi = 300)
-ggsave("plots/eq2_2E_oil.png",          p_oil,        width = 8, height = 5, dpi = 300)
+ggsave("plots/2_2A_investment.png",   p_investment, width = 9, height = 5, dpi = 300)
+ggsave("plots/2_2B_real_rates.png",   p_rates,      width = 8, height = 5, dpi = 300)
+ggsave("plots/2_2C_rate_gap.png",     p_gap,        width = 8, height = 5, dpi = 300)
+ggsave("plots/2_2D_uncertainty.png",  p_unc,        width = 8, height = 5, dpi = 300)
+ggsave("plots/2_2E_oil.png",          p_oil,        width = 8, height = 5, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -340,9 +351,9 @@ eq2 <- eq2_raw %>%
     dln_y   = ln_y - dplyr::lag(ln_y),
     dln_oil = ln_oil - dplyr::lag(ln_oil),
 
-    # Change in uncertainty: the ADF test finds the EPU level is I(1),
-    # so Model 3 uses this stationary first difference instead
-    d_unc = unc - dplyr::lag(unc),
+    # Log change in uncertainty: the ADF test finds the EPU level is I(1),
+    # so Model 3 uses its quarterly log difference (about the % change / 100)
+    d_unc = log(unc) - dplyr::lag(log(unc)),
 
     # Lags required by Equation 2
     dln_y_lag1 = dplyr::lag(dln_y),
@@ -350,8 +361,7 @@ eq2 <- eq2_raw %>%
     dln_i_lag1 = dplyr::lag(dln_i),
 
     # COVID impulse dummies: collapse in 2020 Q2, rebound in 2020 Q3
-    d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
-    d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
+    !!!covid_dummy_exprs,
 
     D_gfc   = as.numeric(quarter >= as.yearqtr("2009 Q1")),
     D_covid = as.numeric(quarter >= as.yearqtr("2020 Q1") &
@@ -375,7 +385,7 @@ p_growth <- eq2 %>%
        subtitle = sample_label, x = "Quarter", y = "Quarterly log change") +
   theme_minimal()
 print(p_growth)
-ggsave("plots/eq2_2F_growth.png", p_growth, width = 8, height = 8, dpi = 300)
+ggsave("plots/2_2F_growth.png", p_growth, width = 8, height = 8, dpi = 300)
 
 # ============================================================
 # STEP 3: TEST STATIONARITY (ADF)
@@ -458,19 +468,17 @@ run_diagnostics(m_base, "Model 1: Equation 2 (course specification)")
 
 # Model 2: plus COVID impulse dummies (2020 Q2 collapse, Q3 rebound)
 m_covid <- lm(
-  dln_i ~ dln_y_lag1 + r_gap_lag1 + unc + tariff_us + dln_oil + dln_i_lag1 +
-    d_2020q2 + d_2020q3,
+  as.formula(paste("dln_i ~ dln_y_lag1 + r_gap_lag1 + unc + tariff_us + dln_oil + dln_i_lag1 +", covid_terms)),
   data = eq2
 )
 run_diagnostics(m_covid, "Model 2: Equation 2 + COVID dummies")
 
-# Model 3: as Model 2, but uncertainty enters as its CHANGE (d_unc).
+# Model 3: as Model 2, but uncertainty enters as its LOG CHANGE (d_unc).
 # The course rule is to use only stationary data, and the ADF test
 # finds the EPU level non-stationary (it trends up and spikes in 2025).
 # Interpretation: a rise in uncertainty this quarter lowers investment growth.
 m_covid_dunc <- lm(
-  dln_i ~ dln_y_lag1 + r_gap_lag1 + d_unc + tariff_us + dln_oil + dln_i_lag1 +
-    d_2020q2 + d_2020q3,
+  as.formula(paste("dln_i ~ dln_y_lag1 + r_gap_lag1 + d_unc + tariff_us + dln_oil + dln_i_lag1 +", covid_terms)),
   data = eq2
 )
 run_diagnostics(m_covid_dunc, "Model 3: Equation 2 + COVID dummies, uncertainty in first differences")
@@ -524,7 +532,7 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
   labs(title = "Equation 2 Residuals (final model)", x = "Quarter", y = "Residual") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/eq2_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/2_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 2 residuals (final model)")
 
@@ -666,7 +674,7 @@ if (any(is.na(forecast_inputs))) {
     newdata <- tibble(
       dln_y_lag1 = dln_y_lag1, r_gap_lag1 = r_gap_lag1, unc = unc, d_unc = d_unc,
       tariff_us = tariff, dln_oil = dln_oil, dln_i_lag1 = dln_i_lag1,
-      d_2020q2 = 0, d_2020q3 = 0
+      !!!covid_zero
     )
     as.numeric(predict(m_final, newdata = newdata))
   }
@@ -676,7 +684,7 @@ if (any(is.na(forecast_inputs))) {
     dln_y_lag1 = last_obs$dln_y,
     r_gap_lag1 = last_obs$r_gap,
     unc        = epu_q3 / 100,
-    d_unc      = epu_q3 / 100 - last_obs$unc,   # Q3 uncertainty minus Q2
+    d_unc      = log(epu_q3 / 100) - log(last_obs$unc),   # Q3 vs Q2, log change
     tariff     = tariff_q3_2026,
     dln_oil    = log(oil_price_q3) - last_obs$ln_oil,
     dln_i_lag1 = last_obs$dln_i
@@ -698,7 +706,7 @@ if (any(is.na(forecast_inputs))) {
         dln_y_lag1 = dln_y_q3,
         r_gap_lag1 = r_gap_q3,
         unc        = epu_q4 / 100,
-        d_unc      = (epu_q4 - epu_q3) / 100,   # 0: Q4 held at Q3 (random walk)
+        d_unc      = log(epu_q4 / epu_q3),   # 0: Q4 held at Q3 (random walk)
         tariff     = .x,
         dln_oil    = log(oil_price_q4) - log(oil_price_q3),
         dln_i_lag1 = dlni_q3

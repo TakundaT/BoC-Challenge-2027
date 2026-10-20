@@ -1,0 +1,10 @@
+Full equation sample: 2017 Q2 to 2026 Q2 n = 37
+Main model adds nine COVID impulse dummies (2020 Q2 to 2022 Q2), as in Equations 1A to 5; the course equation without dummies is the benchmark.
+CSCE expectations shorten the sample. Earlier missing expectations were not imputed.
+Supply measure is GSCPI. A CSBC obstacle-share alternative requires a separately labelled short-sample model.
+Import prices and REER may overlap. Check VIF and economic interpretation.
+Year-over-year inflation overlaps across quarters. Review BG tests and HAC inference.
+Output gap is an estimate; document its definition and vintage.
+Revised data and contemporaneous regressors do not support automatic causal interpretation.
+Report stationarity/break results; do not change the equation mechanically on a p-value.
+Full-model GFC break test is unavailable because expectations start after the GFC.

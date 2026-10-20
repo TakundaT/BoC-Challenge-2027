@@ -30,7 +30,7 @@
 #   Use:    consumption, business investment, government consumption, exports and imports of goods, GDP; chained 2017 $
 # FORECAST INPUTS (Step 9)
 #   C, I, X, M growth for 2026 Q3/Q4: forecasts from Equations 3, 2, 1A+1B
-#     and 4A+4B (final models, run Oct 13, 2026), copied into Step 9
+#     and 4A+4B (final models, run Oct 20, 2026), copied into Step 9
 #   G growth: TD Economics forecast tables, Sept 2026 (government
 #     expenditure 2.7% / 1.2% annualized) https://economics.td.com/ca-forecast-tables
 # ------------------------------------------------------------
@@ -51,6 +51,17 @@ library(sandwich)  # Newey-West (HAC) standard errors
 
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
+
+# COVID impulse dummies: one dummy per quarter from 2020 Q2 to 2022 Q2
+# (9 quarters). Each equals 1 in its own quarter and 0 otherwise, so every
+# pandemic-period quarter gets its own intercept and none of them shapes
+# the other coefficients. All are set to 0 in the forecast.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))      # d_2020q2 ... d_2022q2
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
+covid_zero  <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+covid_terms <- paste(covid_dummies, collapse = " + ")
 
 to_quarter <- function(ref_date) {
   as.yearqtr(as.yearmon(ref_date, "%Y-%m"))
@@ -176,7 +187,7 @@ p_gap <- eq5_raw %>%
 print(p_gap)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/eq5_2A_output_gap.png", p_gap, width = 8, height = 5, dpi = 300)
+ggsave("plots/5_2A_output_gap.png", p_gap, width = 8, height = 5, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -193,8 +204,7 @@ eq5 <- eq5_raw %>%
 
     gap_lag1 = dplyr::lag(gap),
 
-    d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
-    d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
+    !!!covid_dummy_exprs,
 
     D_gfc   = as.numeric(quarter >= as.yearqtr("2009 Q1")),
     D_covid = as.numeric(quarter >= as.yearqtr("2020 Q1") &
@@ -218,7 +228,7 @@ p_growth <- eq5 %>%
        subtitle = sample_label, x = "Quarter", y = "Quarterly log change") +
   theme_minimal()
 print(p_growth)
-ggsave("plots/eq5_2B_components_growth.png", p_growth, width = 8, height = 10, dpi = 300)
+ggsave("plots/5_2B_components_growth.png", p_growth, width = 8, height = 10, dpi = 300)
 
 # ============================================================
 # STEP 3: TEST STATIONARITY (ADF)
@@ -296,7 +306,7 @@ m_base <- lm(as.formula(paste("gap ~", rhs)), data = eq5)
 run_diagnostics(m_base, "Model 1: Equation 5 (course specification)")
 
 # Model 2: plus COVID impulse dummies
-m_covid <- lm(as.formula(paste("gap ~", rhs, "+ d_2020q2 + d_2020q3")), data = eq5)
+m_covid <- lm(as.formula(paste("gap ~", rhs, "+", covid_terms)), data = eq5)
 run_diagnostics(m_covid, "Model 2: Equation 5 + COVID dummies")
 
 # ============================================================
@@ -335,7 +345,7 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
        y = "Residual (percentage points)") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/eq5_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/5_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 5 residuals (final model)")
 
@@ -365,7 +375,7 @@ gap_q2 <- if (nrow(q2) == 1 && !is.na(q2$gap)) {
 } else {
   nd <- q2 %>%
     mutate(gap_lag1 = eq5$gap[eq5$quarter == as.yearqtr("2026 Q1")],
-           d_2020q2 = 0, d_2020q3 = 0)
+           !!!covid_zero)
   est <- as.numeric(predict(m_final, newdata = nd))
   cat("\n2026 Q2 output gap (NOWCAST from actual Q2 components):", round(est, 2), "\n")
   est
@@ -378,7 +388,7 @@ gap_q2 <- if (nrow(q2) == 1 && !is.na(q2$gap)) {
 # Q4 uses the Q3 forecast as the lag.
 #
 # The component growth inputs come from the team's other equations, run on
-# Oct 13, 2026 (final models; growth = 100 x quarterly log change, as the
+# Oct 20, 2026 runs (final models, 9 COVID dummies, log-change tariff and uncertainty; growth = 100 x quarterly log change, as the
 # forecast tables in those scripts print it):
 #   C: Equation 3 (Model 3)        I: Equation 2 (Model 3)
 #   X: Equations 1A and 1B (Model 4), combined by export shares
@@ -398,39 +408,39 @@ gap_q2 <- if (nrow(q2) == 1 && !is.na(q2$gap)) {
 component_forecasts <- tribble(
   ~component, ~scenario, ~growth_q3, ~growth_q4,
   # Equation 3, real household consumption (Model 3)
-  "C",        "Lower",    0.90,       0.92,
-  "C",        "Same",     0.90,       0.84,
-  "C",        "Higher",   0.90,       0.74,
+  "C",        "Lower",    0.74,       0.69,
+  "C",        "Same",     0.74,       0.66,
+  "C",        "Higher",   0.74,       0.61,
   # Equation 2, real business investment (Model 3)
-  "I",        "Lower",    0.74,       1.64,
-  "I",        "Same",     0.74,       1.49,
-  "I",        "Higher",   0.74,       1.14,
+  "I",        "Lower",    1.27,       2.04,
+  "I",        "Same",     1.27,       1.99,
+  "I",        "Higher",   1.27,       1.89,
   # Equation 1A, real exports to the US (Model 4)
-  "X_us",     "Lower",    0.62,       6.79,
-  "X_us",     "Same",     0.62,       0.38,
-  "X_us",     "Higher",   0.62,     -14.80,
+  "X_us",     "Lower",    1.04,       6.75,
+  "X_us",     "Same",     1.04,       0.36,
+  "X_us",     "Higher",   1.04,     -14.60,
   # Equation 1B, real exports to other countries (Model 4)
-  "X_alt",    "Lower",    1.41,      -4.70,
-  "X_alt",    "Same",     1.41,       0.62,
-  "X_alt",    "Higher",   1.41,      13.20,
+  "X_alt",    "Lower",    1.41,      -4.64,
+  "X_alt",    "Same",     1.41,       0.64,
+  "X_alt",    "Higher",   1.41,      13.00,
   # Equation 4A, real imports from the US (Model 2)
-  "M_us",     "Lower",   -0.33,      -0.08,
-  "M_us",     "Same",    -0.33,      -1.48,
-  "M_us",     "Higher",  -0.33,      -3.23,
+  "M_us",     "Lower",   -0.04,      -0.09,
+  "M_us",     "Same",    -0.04,      -1.44,
+  "M_us",     "Higher",  -0.04,      -3.13,
   # Equation 4B, real imports from other countries (Model 2)
-  "M_alt",    "Lower",    1.28,       0.42,
-  "M_alt",    "Same",     1.28,       1.82,
-  "M_alt",    "Higher",   1.28,       3.58
+  "M_alt",    "Lower",    1.27,       0.36,
+  "M_alt",    "Same",     1.27,       1.83,
+  "M_alt",    "Higher",   1.27,       3.68
 )
 
 # Trade levels (2017 C$M) for weighting: 2026 Q2 actual and Q3 forecast,
 # from the same script outputs. Q3 forecasts are the same in every scenario.
 trade_levels <- tribble(
   ~series, ~level_q2, ~level_q3,
-  "X_us",  103027,    103666,    # Equation 1A
-  "X_alt",  45388,     46032,    # Equation 1B
-  "M_us",   94456,     94141,    # Equation 4A
-  "M_alt",  66698,     67557     # Equation 4B (Q2 = Q3 level / exp(Q3 growth))
+  "X_us",  103027,    104102,    # Equation 1A
+  "X_alt",  45388,     46034,    # Equation 1B
+  "M_us",   94456,     94419,    # Equation 4A
+  "M_alt",  66698,     67553     # Equation 4B
 )
 
 # Government final consumption expenditure, % annualized:
@@ -470,7 +480,7 @@ print(inputs_wide %>% mutate(across(-scenario, ~ round(.x, 2))))
 predict_gap <- function(gap_lag, c, i, g, x, m) {
   nd <- tibble(gap_lag1 = gap_lag, dln_c = c / 100, dln_i = i / 100,
                dln_g = g / 100, dln_x = x / 100, dln_m = m / 100,
-               d_2020q2 = 0, d_2020q3 = 0)
+               !!!covid_zero)
   as.numeric(predict(m_final, newdata = nd))
 }
 

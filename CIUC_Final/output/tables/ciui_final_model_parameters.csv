@@ -1,0 +1,4 @@
+"component","role","reference_first_quarter","reference_last_quarter","reference_n","reference_mean","reference_sample_sd","display_logistic_divisor"
+"ln(EPU quarterly mean)","input 50%","2004Q1","2019Q4",64,5.01149441796381,0.594302080587027,1.5
+"ln(1+WUICAN)","input 50%","2004Q1","2019Q4",64,0.145721980788255,0.113536450586141,1.5
+"50/50 raw composite","fixed reference denominator","2004Q1","2019Q4",64,8.19284147902249e-17,0.821025931460665,1.5

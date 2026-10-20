@@ -6,11 +6,9 @@ Inputs (produced earlier / downloaded):
   CCUI/data/processed/ccui_index.csv                  (build_ccui.py)
   CCUI/data/processed/ccui_realtime_expanding.csv     (build_ccui_realtime.py)
   CCUI/data/processed/ccui_realtime_fixedbase.csv     (build_ccui_realtime.py)
-  CCUI/data/raw/<consumption file>                    (StatCan table 36-10-0124-01)
+  CCUI/data/raw/<Householdconsumption.csv>                    (StatCan table 36-10-0124-01)
 
-Consumption: download table 36-10-0124-01 from StatCan ("Download options" ->
-"Download entire table as displayed" or the full-table CSV) and save it as
-CCUI/data/raw/HouseholdConsumptionStatsCan.csv.
+
 """
 import re
 from pathlib import Path
@@ -19,6 +17,7 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import csv
 
 PROCESSED_DIR = Path("CCUI/data/processed")
 RAW_DIR = Path("CCUI/data/raw")
@@ -27,7 +26,7 @@ FIG_DIR = Path("CCUI/output/figures")
 ORIGINAL_FILE = PROCESSED_DIR / "ccui_index.csv"
 EXPANDING_FILE = PROCESSED_DIR / "ccui_realtime_expanding.csv"
 FIXED_FILE = PROCESSED_DIR / "ccui_realtime_fixedbase.csv"
-CONSUMPTION_FILE = RAW_DIR / "HouseholdConsumptionStatsCan.csv"
+CONSUMPTION_FILE = RAW_DIR / "Householdconsumption.csv"
 
 # Series to use from the StatCan table (adjust if the labels differ in your download)
 CONSUMPTION_CATEGORY = "Household final consumption expenditure"
@@ -74,56 +73,54 @@ def _parse_quarter_label(label: str) -> pd.Timestamp:
 
 def load_consumption(path: Path = CONSUMPTION_FILE) -> pd.DataFrame:
     """
-    Load StatCan 36-10-0124-01 and return quarterly real consumption growth.
-    Supports the long full-table CSV (REF_DATE, GEO, VALUE, ...) and falls back
-    to the 'as displayed' wide layout (labels in one row, quarters across).
+    Load the StatCan quarterly consumption CSV and return:
+      - date
+      - consumption
+      - growth_qoq_ann (%)
+      - growth_yoy (%)
 
-    Returns columns: date, consumption, growth_qoq_ann (%), growth_yoy (%).
+    This file is in a wide layout:
+      - metadata rows first
+      - a row beginning with 'Estimates' containing quarter labels
+      - a row beginning with 'Household final consumption expenditure'
     """
-    raw = pd.read_csv(path, encoding="utf-8-sig", low_memory=False, on_bad_lines="skip")
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        rows = [r for r in csv.reader(f) if r]
 
-    if "REF_DATE" in raw.columns and "VALUE" in raw.columns:
-        df = raw.copy()
-        if "GEO" in df.columns:
-            df = df[df["GEO"].astype(str).str.contains("Canada", case=False, na=False)]
-        price_col = next((c for c in df.columns if c.lower() == "prices"), None)
-        if price_col:
-            df = df[df[price_col].astype(str).str.contains(CONSUMPTION_PRICES, case=False, na=False)]
-        cat_col = next((c for c in df.columns if "household final consumption" in c.lower()
-                        or c.lower() in ("estimates", "category")), None)
-        if cat_col:
-            df = df[df[cat_col].astype(str).str.strip().str.lower() == CONSUMPTION_CATEGORY.lower()]
-        sa_col = next((c for c in df.columns if "seasonal" in c.lower()), None)
-        if sa_col:   # keep a single seasonally adjusted series
-            df = df[df[sa_col].astype(str).str.contains("Seasonally adjusted", case=False, na=False)]
-        series = pd.Series(
-            pd.to_numeric(df["VALUE"], errors="coerce").values,
-            index=df["REF_DATE"].map(_parse_quarter_label),
-        )
-    else:
-        # Wide layout: find the row whose cells parse as quarters, then the target row
-        rows = pd.read_csv(path, header=None, encoding="utf-8-sig", dtype=str,
-                           on_bad_lines="skip", engine="python").fillna("")
-        hdr_idx = next(i for i in range(len(rows))
-                       if rows.iloc[i, 1:].map(_parse_quarter_label).notna().sum() >= 4)
-        dates = rows.iloc[hdr_idx, 1:].map(_parse_quarter_label)
-        target = rows[rows[0].str.strip().str.lower() == CONSUMPTION_CATEGORY.lower()]
-        if target.empty:
-            raise ValueError(f"Row '{CONSUMPTION_CATEGORY}' not found in {path}")
-        series = pd.Series(pd.to_numeric(target.iloc[0, 1:], errors="coerce").values,
-                           index=dates.values)
+    header = next((r for r in rows if r[0].strip().lower() == "estimates"), None)
+    target = next(
+        (r for r in rows if r[0].strip() == "Household final consumption expenditure"),
+        None,
+    )
 
-    series = series[series.index.notna()].dropna()
-    series = series[~series.index.duplicated()].sort_index()
-    if series.empty:
-        raise ValueError("No consumption data found; check CONSUMPTION_CATEGORY / CONSUMPTION_PRICES.")
+    if header is None:
+        raise ValueError("Could not find the 'Estimates' header row in the consumption CSV.")
+    if target is None:
+        raise ValueError("Could not find 'Household final consumption expenditure' in the consumption CSV.")
 
-    out = pd.DataFrame({"consumption": series})
+    dates = []
+    values = []
+
+    for label, val in zip(header[1:], target[1:]):
+        label = str(label).strip()
+        if not label:
+            continue
+
+        m = re.match(r"Q([1-4])\s+(\d{4})", label, flags=re.I)
+        if not m:
+            continue
+
+        quarter = int(m.group(1))
+        year = int(m.group(2))
+        dates.append(pd.Timestamp(year=year, month=3 * (quarter - 1) + 1, day=1))
+        values.append(pd.to_numeric(str(val).replace(",", ""), errors="coerce"))
+
+    series = pd.Series(values, index=pd.DatetimeIndex(dates)).dropna().sort_index()
+
+    out = pd.DataFrame({"date": series.index, "consumption": series.values})
     out["growth_qoq_ann"] = ((out["consumption"] / out["consumption"].shift(1)) ** 4 - 1) * 100
     out["growth_yoy"] = out["consumption"].pct_change(4) * 100
-    out.index.name = "date"
-    return out.reset_index()
-
+    return out
 
 # --- Helpers ------------------------------------------------------------------
 def zscore(s: pd.Series) -> pd.Series:

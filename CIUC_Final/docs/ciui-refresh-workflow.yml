@@ -1,0 +1,39 @@
+name: CIUI research refresh and validation
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 13 * * 1"   # Every Monday 13:00 UTC (not a publication schedule)
+  push:
+    paths:
+      - "CIUI/**"
+      - ".github/workflows/ciui-refresh.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  research-ciui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+      - name: Refresh staged research data and render CIUI
+        run: Rscript CIUI/run_all.R
+      - name: Run offline tests and replication checks
+        run: Rscript CIUI/tests/test_ciui_full.R
+      - name: Save generated research artifacts (no repository commits)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ciui-research-${{ github.run_number }}
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            CIUI/output/
+            CIUI/data/processed/
+            CIUI/data/incoming/wuican_fred_new.csv
+            CIUI/data/incoming/wuican_provenance.csv
+            CIUI/data/incoming/epu_fred_new.csv

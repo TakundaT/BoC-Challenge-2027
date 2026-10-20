@@ -1,0 +1,5 @@
+"model_signal","sample","forecast","n","RMSE","MAE"
+"ciui_epu_wui_std","all","benchmark_forecast",25,6.09585813722643,3.52872836265465
+"ciui_epu_wui_std","all","uncertainty_forecast",25,6.30161451036609,3.94003293529371
+"ciui_epu_wui_std","excluding_2020_2021","benchmark_forecast",18,2.50436776410773,2.06570099874458
+"ciui_epu_wui_std","excluding_2020_2021","uncertainty_forecast",18,2.90039152175002,2.47269259518791

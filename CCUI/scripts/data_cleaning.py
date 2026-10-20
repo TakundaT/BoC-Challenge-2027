@@ -5,18 +5,23 @@ def extract_aggregate_variables(df: pd.DataFrame) -> pd.DataFrame:
     """
     Extract only the aggregate (non-demographic) BoC survey variables.
     
-    Maps BoC columns to CCUI components:
-    - CES_C2_UNCERTAINTY_SHORT_TERM → inflation_uncertainty
-    - CES_C4_LOSE_JOB → job_loss_expectation
-    - CES_C5_INCOME → income_expectation
-    - CES_C15_FUTURE → financial_outlook
+    Maps BoC columns to clear snake_case names (only columns present are kept):
+    - CES_C2_UNCERTAINTY_SHORT_TERM → inflation_uncertainty_short
+    - CES_C4A_LOSE_JOB_Y/P/S → lose_job_y/p/s
+    - CES_C4A_FIND_JOB_Y/P/S → find_job_y/p/s
+    - CES_C3_NEXT_12 / CES_C3_PAST_12 → wage_growth_next_12 / wage_growth_past_12
     """
     mapping = {
         'date': 'date',
-        'CES_C2_UNCERTAINTY_SHORT_TERM': 'inflation_uncertainty',
-        'CES_C4_LOSE_JOB': 'job_loss_expectation',
-        'CES_C5_INCOME': 'income_expectation',
-        'CES_C15_FUTURE': 'financial_outlook',
+        'CES_C2_UNCERTAINTY_SHORT_TERM': 'inflation_uncertainty_short',
+        'CES_C4A_LOSE_JOB_Y': 'lose_job_y',
+        'CES_C4A_LOSE_JOB_P': 'lose_job_p',
+        'CES_C4A_LOSE_JOB_S': 'lose_job_s',
+        'CES_C4A_FIND_JOB_Y': 'find_job_y',
+        'CES_C4A_FIND_JOB_P': 'find_job_p',
+        'CES_C4A_FIND_JOB_S': 'find_job_s',
+        'CES_C3_NEXT_12': 'wage_growth_next_12',
+        'CES_C3_PAST_12': 'wage_growth_past_12',
     }
     
     # Keep only columns that exist

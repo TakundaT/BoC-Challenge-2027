@@ -1,0 +1,37 @@
+model,scenario,quarter,rule_rate,vs_hold_bp
+Model 1 (course),lower,2026 Q3,2.233309237654781,-2
+Model 1 (course),lower,2026 Q4,2.2767856093564,3
+Model 1 (course),same,2026 Q3,2.233309237654781,-2
+Model 1 (course),same,2026 Q4,2.2326881338677023,-2
+Model 1 (course),higher,2026 Q3,2.233309237654781,-2
+Model 1 (course),higher,2026 Q4,2.128483737788037,-12
+Model 2 (+COVID),lower,2026 Q3,2.2659632578748905,2
+Model 2 (+COVID),lower,2026 Q4,2.311438447188898,6
+Model 2 (+COVID),same,2026 Q3,2.2659632578748905,2
+Model 2 (+COVID),same,2026 Q4,2.2659824955469534,2
+Model 2 (+COVID),higher,2026 Q3,2.2659632578748905,2
+Model 2 (+COVID),higher,2026 Q4,2.1574356598408975,-9
+"Model 3 (+COVID, ELB)",lower,2026 Q3,2.238200500938665,-1
+"Model 3 (+COVID, ELB)",lower,2026 Q4,2.292677450067186,4
+"Model 3 (+COVID, ELB)",same,2026 Q3,2.238200500938665,-1
+"Model 3 (+COVID, ELB)",same,2026 Q4,2.239267520994115,-1
+"Model 3 (+COVID, ELB)",higher,2026 Q3,2.238200500938665,-1
+"Model 3 (+COVID, ELB)",higher,2026 Q4,2.1120766895661367,-14
+Model 4 (CPI-trim),lower,2026 Q3,2.1198595851553197,-13
+Model 4 (CPI-trim),lower,2026 Q4,2.214687967492144,-4
+Model 4 (CPI-trim),same,2026 Q3,2.1198595851553197,-13
+Model 4 (CPI-trim),same,2026 Q4,2.14801959916789,-10
+Model 4 (CPI-trim),higher,2026 Q3,2.1198595851553197,-13
+Model 4 (CPI-trim),higher,2026 Q4,1.9952566900138629,-25
+"Taylor, headline",lower,2026 Q3,4.129999999999999,188
+"Taylor, CPI-trim",lower,2026 Q3,2.3600000000000003,11
+"Taylor, headline",lower,2026 Q4,4.28,203
+"Taylor, CPI-trim",lower,2026 Q4,3.2149999999999994,96
+"Taylor, headline",same,2026 Q3,4.129999999999999,188
+"Taylor, CPI-trim",same,2026 Q3,2.3600000000000003,11
+"Taylor, headline",same,2026 Q4,4.165,192
+"Taylor, CPI-trim",same,2026 Q4,3.04,79
+"Taylor, headline",higher,2026 Q3,4.129999999999999,188
+"Taylor, CPI-trim",higher,2026 Q3,2.3600000000000003,11
+"Taylor, headline",higher,2026 Q4,3.84,159
+"Taylor, CPI-trim",higher,2026 Q4,2.67,42

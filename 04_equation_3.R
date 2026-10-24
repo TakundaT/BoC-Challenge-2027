@@ -540,7 +540,7 @@ cat("\nObservations used:", nobs(m_base), "\n")
 # structure, same COVID impulse dummies and tariff rule as Models 2 and 3
 # above) with UNC taken from three quarter-keyed CCUI series:
 #   unc_ccui_original : CCUI/data/processed/ccui_old_vs_new.csv, ccui_old
-#                       (v1: CSCE-based CCUI, full-sample 0-100)
+#                       (v1: CSCE-based CCUI, full-sample 0-100; 50/50 CSCE + EPU, no Google Trends)
 #   unc_ccui_realtime : CCUI/data/processed/ccui_realtime_fixedbase.csv
 #                       (fixed-baseline, never revised; native scale 100 +/- 10)
 #   unc_ccui_v2       : CCUI/data/processed/ccui_old_vs_new.csv, ccui_new

@@ -9,7 +9,7 @@ so nothing depends on stale files in CCUI/data/processed.
                     CES_C2_UNCERTAINTY_SHORT_TERM (+), CES_C4_LOSE_JOB (+),
                     CES_C5_INCOME (-), CES_C15_FUTURE (-)
   New survey side : 0.4*z(lose_job_avg) - 0.4*z(find_job_avg) + 0.2*z(infl_uncertainty)
-  Both CCUIs      : 0.50 survey + 0.25 log-EPU z + 0.25 search-attention z
+  Both CCUIs      : 0.50 survey z + 0.50 log-EPU z (same z-score window)
 
 Outputs
   CCUI/data/processed/ccui_old_vs_new.csv
@@ -27,7 +27,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from build_ccui import build_ccui, load_epu, load_trends, minmax_100, zscore
+from build_ccui import build_ccui, load_epu, minmax_100, zscore
 from data_cleaning import clean_data, extract_aggregate_variables
 from data_import import load_data
 from visualize_ccui import (
@@ -60,10 +60,10 @@ OLD_SIGNS = {
     "income_expectation": -1,
     "financial_outlook": -1,
 }
-OLD_WEIGHTS = {"csce_z": 0.50, "epu_z": 0.25, "search_attention_z": 0.25}
+OLD_WEIGHTS = {"csce_z": 0.50, "epu_z": 0.50}
 
 
-def build_old_ccui(raw: pd.DataFrame, epu_df: pd.DataFrame, trends_df: pd.DataFrame) -> pd.DataFrame:
+def build_old_ccui(raw: pd.DataFrame, epu_df: pd.DataFrame) -> pd.DataFrame:
     """Rebuild the v1 CCUI from the raw CES table."""
     missing = [c for c in OLD_MAPPING if c not in raw.columns]
     if missing:
@@ -83,12 +83,9 @@ def build_old_ccui(raw: pd.DataFrame, epu_df: pd.DataFrame, trends_df: pd.DataFr
     df["csce_indicator_old"] = minmax_100(df["csce_raw_old"])
 
     df = df.merge(epu_df, on="date", how="left")
-    keyword_cols = [c for c in trends_df.columns if c != "date"]
-    df = df.merge(trends_df, on="date", how="left")
 
     df["csce_z"] = zscore(df["csce_raw_old"])
     df["epu_z"] = zscore(np.log(df["epu_index"]))
-    df["search_attention_z"] = pd.concat([zscore(df[k]) for k in keyword_cols], axis=1).mean(axis=1)
 
     df["ccui_raw_old"] = sum(w * df[c] for c, w in OLD_WEIGHTS.items())
     df["ccui_old"] = minmax_100(df["ccui_raw_old"])
@@ -100,7 +97,7 @@ def merge_old_new(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
                [f"{c}_z_old" for c in OLD_SIGNS]
     keep_new = ["date", "household_risk_raw", "household_risk_index", "household_risk_z",
                 "lose_job_z", "find_job_z", "infl_uncertainty_z", "epu_z",
-                "search_attention_z", "ccui_raw", "ccui"]
+                "ccui_raw", "ccui"]
     out = new[keep_new].rename(columns={"ccui": "ccui_new", "ccui_raw": "ccui_raw_new"})
     out = out.merge(old[keep_old], on="date", how="inner")
     return out.sort_values("date").reset_index(drop=True)
@@ -115,8 +112,6 @@ def compare_correlations(cmp: pd.DataFrame) -> pd.DataFrame:
         ("csce_raw_old", "household_risk_raw"),
         ("csce_raw_old", "epu_z"),
         ("household_risk_raw", "epu_z"),
-        ("csce_raw_old", "search_attention_z"),
-        ("household_risk_raw", "search_attention_z"),
         # old components vs new components
         ("inflation_uncertainty_z_old", "infl_uncertainty_z"),
         ("job_loss_expectation_z_old", "lose_job_z"),
@@ -196,10 +191,10 @@ if __name__ == "__main__":
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
     raw = load_data()
-    epu, trends = load_epu(), load_trends()
+    epu = load_epu()
 
-    new = build_ccui(clean_data(extract_aggregate_variables(raw)), epu, trends)
-    old = build_old_ccui(raw, epu, trends)
+    new = build_ccui(clean_data(extract_aggregate_variables(raw)), epu)
+    old = build_old_ccui(raw, epu)
     cmp = merge_old_new(old, new)
     cmp.to_csv(PROCESSED_DIR / "ccui_old_vs_new.csv", index=False)
     print(f"\nComparison sample: {len(cmp)} quarters, "
@@ -217,7 +212,7 @@ if __name__ == "__main__":
     heat_cols = ["csce_raw_old", "inflation_uncertainty_z_old", "job_loss_expectation_z_old",
                  "income_expectation_z_old", "financial_outlook_z_old",
                  "household_risk_raw", "lose_job_z", "find_job_z", "infl_uncertainty_z",
-                 "epu_z", "search_attention_z"]
+                 "epu_z"]
     heat_cols = [c for c in heat_cols if c in cmp.columns]
     plot_correlation_matrix(cmp[heat_cols].corr(), "Old vs new survey components",
                             str(FIG_DIR), "ccui_old_vs_new_correlations.png")

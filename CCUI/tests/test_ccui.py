@@ -67,14 +67,14 @@ def test_higher_find_job_lowers_risk():
 def test_weights_and_output_columns(tmp_path, monkeypatch):
     import build_ccui as module
     assert abs(sum(CCUI_WEIGHTS.values()) - 1) < 1e-9
+    assert CCUI_WEIGHTS == {"household_risk_z": 0.5, "epu_z": 0.5}
     survey = make_survey()
     epu = pd.DataFrame({"date": survey["date"], "epu_index": np.linspace(100, 200, len(survey))})
-    trends = pd.DataFrame({"date": survey["date"], "kw": np.arange(len(survey), dtype=float)})
-    ccui = build_ccui(survey, epu, trends)
+    ccui = build_ccui(survey, epu)
     monkeypatch.setattr(module, "PROCESSED_DIR", tmp_path)
     save_outputs(build_csce_components(survey), ccui)
     idx = pd.read_csv(tmp_path / "ccui_index.csv")
     assert list(idx.columns) == ["date", "household_risk_raw", "household_risk_index",
-                                 "household_risk_z", "epu_z", "search_attention_z", "ccui_raw", "ccui"]
+                                 "household_risk_z", "epu_z", "ccui_raw", "ccui"]
     comp = pd.read_csv(tmp_path / "csce_components.csv")
     assert {"lose_job_avg", "find_job_avg", "household_risk_index"} <= set(comp.columns)

@@ -21,9 +21,9 @@ import numpy as np
 import pandas as pd
 
 try:
-    from build_ccui import CCUI_Z_COLS, build_ccui, load_epu, load_trends
+    from build_ccui import CCUI_Z_COLS, build_ccui, load_epu
 except ImportError:
-    from CCUI.scripts.build_ccui import CCUI_Z_COLS, build_ccui, load_epu, load_trends
+    from CCUI.scripts.build_ccui import CCUI_Z_COLS, build_ccui, load_epu
 
 FIGURES_DIR = Path("CCUI/output/figures")
 TABLES_DIR = Path("CCUI/output/tables")
@@ -33,8 +33,6 @@ MAX_BREAKS = 4
 COVID_START = pd.Timestamp("2020-01-01")
 PAIR_LABELS = {
     ("household_risk_z", "epu_z"): "Risk-EPU",
-    ("household_risk_z", "search_attention_z"): "Risk-Search",
-    ("epu_z", "search_attention_z"): "EPU-Search",
 }
 
 
@@ -170,7 +168,7 @@ def main() -> None:
     from data_import import load_data
 
     cleaned = clean_data(extract_aggregate_variables(load_data()))
-    ccui = build_ccui(cleaned, load_epu(), load_trends())
+    ccui = build_ccui(cleaned, load_epu())
 
     ccui, breakpoints, regimes, bic = analyse(ccui)
     roll = rolling_correlations(ccui)

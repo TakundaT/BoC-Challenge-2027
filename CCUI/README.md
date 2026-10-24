@@ -44,12 +44,12 @@ lose_job_avg = mean(lose_job_y, lose_job_p, lose_job_s)      # skipna
 find_job_avg = mean(find_job_y, find_job_p, find_job_s)      # skipna
 household_risk_raw   = 0.4*z(lose_job_avg) - 0.4*z(find_job_avg) + 0.2*z(inflation_uncertainty_short)
 household_risk_index = minmax_100(household_risk_raw)
-CCUI_raw = 0.50*z(household_risk_raw) + 0.25*epu_z + 0.25*search_attention_z
+CCUI_raw = 0.50*z(household_risk_raw) + 0.50*epu_z
 CCUI     = minmax_100(CCUI_raw)
 ```
 Outputs in `data/processed/`: `csce_components.csv` (raw/aggregate/standardized components, `household_risk_raw`,
 `household_risk_index`) and `ccui_index.csv` (`date, household_risk_raw, household_risk_index, household_risk_z,
-epu_z, search_attention_z, ccui_raw, ccui`). A missing required CES column raises an error listing it.
+epu_z, ccui_raw, ccui`). A missing required CES column raises an error listing it.
 
 ## VS Code setup
 1. Open the repo in VS Code.
@@ -78,7 +78,6 @@ This is only a placeholder dataset. Later you will replace it with real data fro
 - Bank of Canada Consumer Expectations Survey
 - Conference Board confidence series
 - inflation forecast disagreement data
-- Google Trends / sentiment anxiety measure
 
 ## Notes for beginners
 - We standardize the component series before weighting so each variable is comparable.

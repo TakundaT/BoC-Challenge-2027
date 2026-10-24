@@ -80,6 +80,17 @@ options(cansim.cache_path = "cansim_cache")
 start_q <- as.yearqtr("1995 Q1")
 end_q   <- as.yearqtr("2026 Q2")
 
+# COVID impulse dummies: one dummy per quarter from 2020 Q2 to 2022 Q2
+# (9 quarters). Each equals 1 in its own quarter and 0 otherwise, so every
+# pandemic-period quarter gets its own intercept and none of them shapes
+# the other coefficients. All are set to 0 in the forecast.
+covid_q <- seq(as.yearqtr("2020 Q2"), as.yearqtr("2022 Q2"), by = 0.25)
+covid_dummies <- paste0("d_", format(covid_q, "%Yq%q"))      # d_2020q2 ... d_2022q2
+covid_dummy_exprs <- setNames(
+  lapply(covid_q, function(q) rlang::expr(as.numeric(quarter == !!q))), covid_dummies)
+covid_zero  <- setNames(as.list(rep(0, length(covid_dummies))), covid_dummies)
+covid_terms <- paste(covid_dummies, collapse = " + ")
+
 to_quarter <- function(ref_date) {
   as.yearqtr(as.yearmon(ref_date, "%Y-%m"))
 }
@@ -296,9 +307,9 @@ p_growth <- eq3_raw %>%
 print(p_growth)
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/eq3_2A_consumption_income.png", p_levels, width = 8, height = 5, dpi = 300)
-ggsave("plots/eq3_2B_saving_rate.png",        p_saving, width = 8, height = 5, dpi = 300)
-ggsave("plots/eq3_2C_growth.png",             p_growth, width = 8, height = 7, dpi = 300)
+ggsave("plots/3_2A_consumption_income.png", p_levels, width = 8, height = 5, dpi = 300)
+ggsave("plots/3_2B_saving_rate.png",        p_saving, width = 8, height = 5, dpi = 300)
+ggsave("plots/3_2C_growth.png",             p_growth, width = 8, height = 7, dpi = 300)
 
 # ============================================================
 # STEPS 4 AND 5: TRANSFORM AND CONSTRUCT LAGS
@@ -313,7 +324,8 @@ eq3 <- eq3_raw %>%
     dln_c     = ln_c - dplyr::lag(ln_c),
     dln_ydisp = ln_ydisp - dplyr::lag(ln_ydisp),
 
-    d_unc = unc - dplyr::lag(unc),
+    # Log change in uncertainty (EPU level is I(1)); about the % change / 100
+    d_unc = log(unc) - dplyr::lag(log(unc)),
 
     # Smoothed income growth: average of the last 4 quarters.
     # Quarterly disposable income is noisy (tax timing, transfers),
@@ -326,8 +338,7 @@ eq3 <- eq3_raw %>%
     dln_c_lag1 = dplyr::lag(dln_c),
 
     # COVID impulse dummies: collapse in 2020 Q2, rebound in 2020 Q3
-    d_2020q2 = as.numeric(quarter == as.yearqtr("2020 Q2")),
-    d_2020q3 = as.numeric(quarter == as.yearqtr("2020 Q3")),
+    !!!covid_dummy_exprs,
 
     D_gfc   = as.numeric(quarter >= as.yearqtr("2009 Q1")),
     D_covid = as.numeric(quarter >= as.yearqtr("2020 Q1") &
@@ -421,23 +432,25 @@ run_diagnostics(m_base, "Model 1: Equation 3 (course specification)")
 # Model 2: plus COVID impulse dummies. 2020 is extreme for this equation:
 # consumption collapsed while disposable income ROSE (CERB and other
 # transfers), which breaks the usual income-consumption link.
-m_covid <- lm(make_formula("dln_ydisp + r_gap_lag1 + unc + dln_c_lag1 + d_2020q2 + d_2020q3"),
+m_covid <- lm(make_formula(paste("dln_ydisp + r_gap_lag1 + unc + dln_c_lag1 +", covid_terms)),
               data = eq3)
 run_diagnostics(m_covid, "Model 2: Equation 3 + COVID dummies")
 
 # Model 3: as Model 2 but uncertainty in first differences
 # (the EPU level was non-stationary in Equation 2)
-m_covid_dunc <- lm(make_formula("dln_ydisp + r_gap_lag1 + d_unc + dln_c_lag1 + d_2020q2 + d_2020q3"),
+m_covid_dunc <- lm(make_formula(paste("dln_ydisp + r_gap_lag1 + d_unc + dln_c_lag1 +", covid_terms)),
                    data = eq3)
 run_diagnostics(m_covid_dunc, "Model 3: Equation 3 + COVID dummies, uncertainty in first differences")
 
 # Model 4: income gets a separate slope in the COVID window, because
 # pandemic transfers raised income without raising spending
 m_covid_window <- lm(
-  make_formula("dln_ydisp + dln_ydisp:D_covid + D_covid + r_gap_lag1 + unc + dln_c_lag1 + d_2020q2 + d_2020q3"),
+  # No impulse dummies here: they now cover 2020 Q2 to 2022 Q2, which would
+  # leave the COVID-window terms identified from 2020 Q1 alone.
+  make_formula("dln_ydisp + dln_ydisp:D_covid + D_covid + r_gap_lag1 + unc + dln_c_lag1"),
   data = eq3
 )
-run_diagnostics(m_covid_window, "Model 4: Equation 3 + COVID dummies + COVID-window slope on income")
+run_diagnostics(m_covid_window, "Model 4: Equation 3 + COVID-window slope on income")
 
 # Models 5 and 6 drop the whole COVID window (2020 Q1 to 2021 Q4) from
 # the sample instead of using dummies. Transfers raised income while
@@ -501,7 +514,7 @@ p_resid <- ggplot(resid_df, aes(x = quarter, y = residual)) +
   labs(title = "Equation 3 Residuals (final model)", x = "Quarter", y = "Residual") +
   theme_minimal()
 print(p_resid)
-ggsave("plots/eq3_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
+ggsave("plots/3_3A_residuals.png", p_resid, width = 8, height = 5, dpi = 300)
 
 acf(resid_df$residual, main = "ACF of Equation 3 residuals (final model)")
 
@@ -519,6 +532,237 @@ coef_table <- bind_rows(
 cat("\n===== Coefficient comparison =====\n")
 print(coef_table, n = Inf)
 cat("\nObservations used:", nobs(m_base), "\n")
+
+# ============================================================
+# CCUI VARIANT COMPARISON: Equation 3 with each CCUI as UNC
+#
+# Re-runs the same Equation 3 specification (same regressors, same lag
+# structure, same COVID impulse dummies and tariff rule as Models 2 and 3
+# above) with UNC taken from three quarter-keyed CCUI series:
+#   unc_ccui_original : CCUI/data/processed/ccui_index.csv          (v1, full-sample 0-100)
+#   unc_ccui_realtime : CCUI/data/processed/ccui_realtime_fixedbase.csv
+#                       (fixed-baseline, never revised; native scale 100 +/- 10)
+#   unc_ccui_v2       : CCUI/data/processed/ccui_old_vs_new.csv, ccui_new
+#                       (v2: household-risk subindex, full-sample 0-100)
+# Scaling follows the EPU convention above (UNC = index / 100). The three
+# series keep their native scales, so compare t-stats, p-values and fit
+# rather than raw coefficient sizes. CCUI can be 0, so the "change" form
+# uses a simple first difference, not a log difference.
+# Window: 2014 Q1 to 2026 Q2 (CCUI starts 2014 Q4); complete cases per model.
+# ============================================================
+
+cmp_start <- as.yearqtr("2014 Q1")
+cmp_end   <- as.yearqtr("2026 Q2")
+cmp_window <- seq(cmp_start, cmp_end, by = 0.25)
+
+ccui_sources <- tribble(
+  ~variant,             ~path,                                           ~column,
+  "unc_ccui_original",  "CCUI/data/processed/ccui_index.csv",            "ccui",
+  "unc_ccui_realtime",  "CCUI/data/processed/ccui_realtime_fixedbase.csv", "ccui",
+  "unc_ccui_v2",        "CCUI/data/processed/ccui_old_vs_new.csv",       "ccui_new"
+)
+
+read_ccui_variant <- function(variant, path, column) {
+  readr::read_csv(path, show_col_types = FALSE) %>%
+    transmute(quarter = as.yearqtr(as.Date(date)), !!variant := .data[[column]] / 100) %>%
+    arrange(quarter)
+}
+
+ccui_list <- pmap(ccui_sources, read_ccui_variant)
+ccui_unc  <- reduce(ccui_list, full_join, by = "quarter") %>% arrange(quarter)
+stopifnot(!anyDuplicated(ccui_unc$quarter))
+variants <- ccui_sources$variant
+
+# Shared analysis frame: Equation 3 regressors for the non-UNC terms,
+# CCUI variants merged by quarter, first differences built before the window
+# cut so the first CCUI quarter is differenced against its true predecessor.
+rows_pre_merge <- nrow(eq3)
+eq3_ccui <- eq3 %>% left_join(ccui_unc, by = "quarter")
+rows_post_merge <- nrow(eq3_ccui)
+for (v in variants) {
+  eq3_ccui[[paste0("d_", v)]] <- eq3_ccui[[v]] - dplyr::lag(eq3_ccui[[v]])
+}
+eq3_cmp <- eq3_ccui %>% filter(quarter >= cmp_start, quarter <= cmp_end)
+
+cat("\n\n===== CCUI variants: merge diagnostics =====\n")
+cat("Eq. 3 frame rows pre-merge:", rows_pre_merge, " post-merge:", rows_post_merge,
+    " (must match; left join by quarter)\n")
+cat("Rows in", format(cmp_start), "to", format(cmp_end), "window:", nrow(eq3_cmp),
+    "of", length(cmp_window), "quarters\n")
+merge_diag <- bind_rows(lapply(seq_along(variants), function(i) {
+  x <- ccui_list[[i]]
+  v <- variants[i]
+  tibble(
+    variant          = v,
+    source_rows      = nrow(x),
+    source_min_q     = format(min(x$quarter)),
+    source_max_q     = format(max(x$quarter)),
+    source_na        = sum(is.na(x[[v]])),
+    window_rows      = nrow(eq3_cmp),
+    window_min_q     = format(min(eq3_cmp$quarter[!is.na(eq3_cmp[[v]])])),
+    window_max_q     = format(max(eq3_cmp$quarter[!is.na(eq3_cmp[[v]])])),
+    window_na        = sum(is.na(eq3_cmp[[v]]))
+  )
+}))
+print(as.data.frame(merge_diag))
+cat("NA counts in the window (non-UNC regressors):\n")
+print(colSums(is.na(eq3_cmp[, c("dln_c", "dln_ydisp", "r_gap_lag1", "dln_c_lag1", "tariff_can")])))
+
+# One model run: same Eq. 3 specification, UNC column chosen by `unc_col`.
+#   form = "level": UNC_t (Model 2 form); form = "change": d_UNC_t (Model 3 form)
+#   unc_col = NULL runs the same model without any uncertainty term.
+# The tariff rule matches the one above: include it only if it varies in the
+# estimation sample.
+run_eq3_unc <- function(df, unc_col = NULL, form = c("level", "change")) {
+  form <- match.arg(form)
+  unc_term <- if (is.null(unc_col)) NULL else if (form == "level") unc_col else paste0("d_", unc_col)
+  base_terms <- c("dln_ydisp", "r_gap_lag1", unc_term, "dln_c_lag1", covid_dummies)
+  vars <- c("dln_c", base_terms)
+  cc <- df[complete.cases(df[, vars]), ]
+  tariff_ok <- length(unique(cc$tariff_can[!is.na(cc$tariff_can)])) > 1 && !anyNA(cc$tariff_can)
+  rhs <- c(base_terms, if (tariff_ok) "tariff_can")
+  m <- lm(as.formula(paste("dln_c ~", paste(rhs, collapse = " + "))), data = cc)
+  list(model = m, data = cc, unc_term = unc_term, rhs = rhs)
+}
+
+fit_row <- function(run, variant, form, base_run) {
+  m <- run$model
+  s <- summary(m)
+  hac <- coeftest(m, vcov = NeweyWest(m, lag = 4, prewhite = FALSE))
+  u <- run$unc_term
+  used <- run$data$quarter
+  dropped <- cmp_window[!cmp_window %in% used]
+  has_unc <- !is.null(u)
+  tibble(
+    variant = variant, form = form, unc_term = if (has_unc) u else NA_character_,
+    n = nobs(m), first_quarter = format(min(used)), last_quarter = format(max(used)),
+    n_dropped = length(dropped), dropped_quarters = paste(format(dropped), collapse = " "),
+    estimate  = if (has_unc) unname(coef(m)[u]) else NA_real_,
+    std_error = if (has_unc) s$coefficients[u, "Std. Error"] else NA_real_,
+    t_stat    = if (has_unc) s$coefficients[u, "t value"] else NA_real_,
+    p_value   = if (has_unc) s$coefficients[u, "Pr(>|t|)"] else NA_real_,
+    p_value_hac = if (has_unc) hac[u, "Pr(>|t|)"] else NA_real_,
+    r2 = s$r.squared, adj_r2 = s$adj.r.squared,
+    sigma_rmse = s$sigma, rmse_in_sample = sqrt(mean(residuals(m)^2)),
+    aic = AIC(m), bic = BIC(m),
+    delta_aic_vs_no_unc = if (has_unc) AIC(m) - AIC(base_run$model) else NA_real_,
+    delta_bic_vs_no_unc = if (has_unc) BIC(m) - BIC(base_run$model) else NA_real_,
+    p_f_vs_no_unc = if (has_unc) anova(base_run$model, m)$`Pr(>F)`[2] else NA_real_
+  )
+}
+
+coef_rows <- function(run, variant, form) {
+  m <- run$model
+  hac <- coeftest(m, vcov = NeweyWest(m, lag = 4, prewhite = FALSE))
+  cs <- summary(m)$coefficients
+  tibble(variant = variant, form = form, term = rownames(cs),
+         estimate = cs[, "Estimate"], std_error = cs[, "Std. Error"],
+         t_stat = cs[, "t value"], p_value = cs[, "Pr(>|t|)"],
+         p_value_hac = hac[rownames(cs), "Pr(>|t|)"])
+}
+
+cmp_runs <- list()
+for (form in c("level", "change")) {
+  for (v in variants) {
+    cmp_runs[[paste(v, form)]] <- list(variant = v, form = form,
+                                      run = run_eq3_unc(eq3_cmp, v, form))
+  }
+}
+# No-UNC reference on each variant's own sample (for the nested comparison)
+no_unc_for <- function(r) {
+  d <- eq3_cmp[complete.cases(eq3_cmp[, c("dln_c", r$run$unc_term)]), ]
+  run_eq3_unc(d[d$quarter %in% r$run$data$quarter, ], NULL, r$form)
+}
+
+comparison <- bind_rows(lapply(cmp_runs, function(r) {
+  fit_row(r$run, r$variant, r$form, no_unc_for(r))
+}))
+coefficients_cmp <- bind_rows(lapply(cmp_runs, function(r) coef_rows(r$run, r$variant, r$form)))
+
+# Sample alignment: every window quarter, per variant and form
+sample_alignment <- bind_rows(lapply(cmp_runs, function(r) {
+  vars <- c("dln_c", r$run$rhs)
+  tibble(quarter = cmp_window, variant = r$variant, form = r$form) %>%
+    left_join(eq3_cmp[, unique(c("quarter", r$variant, vars))], by = "quarter") %>%
+    mutate(
+      ccui_available = !is.na(.data[[r$variant]]),
+      in_sample      = quarter %in% r$run$data$quarter,
+      dropped_reason = apply(is.na(across(all_of(vars))), 1, function(z) paste(vars[z], collapse = ", "))
+    ) %>%
+    transmute(quarter = format(quarter), variant, form, ccui_available, in_sample,
+              dropped_reason = ifelse(in_sample, "",
+                                      ifelse(dropped_reason == "", "not in data", dropped_reason)))
+}))
+
+cat("\n\n===== CCUI variants in Equation 3 (", format(cmp_start), " to ", format(cmp_end), ") =====\n", sep = "")
+print(as.data.frame(comparison %>%
+        select(variant, form, n, estimate, std_error, t_stat, p_value, p_value_hac,
+               r2, adj_r2, sigma_rmse, aic, bic, delta_aic_vs_no_unc, p_f_vs_no_unc) %>%
+        mutate(across(where(is.numeric), ~ signif(.x, 4)))), row.names = FALSE)
+cat("\nDropped quarters per model (window quarters not used):\n")
+print(as.data.frame(comparison %>% distinct(variant, form, n, n_dropped, dropped_quarters)), row.names = FALSE)
+
+# Written outputs
+dir.create("output", showWarnings = FALSE)
+write_csv(comparison,       "output/eq3_ccui_variant_comparison.csv")
+write_csv(coefficients_cmp, "output/eq3_ccui_variant_coefficients.csv")
+write_csv(sample_alignment, "output/eq3_sample_alignment.csv")
+
+sig_label <- function(p) ifelse(p < 0.01, "significant at 1%", ifelse(p < 0.05, "significant at 5%",
+                         ifelse(p < 0.10, "significant at 10%", "not significant at 10%")))
+fmt <- function(x, d = 3) formatC(x, format = "f", digits = d)
+md_table <- function(df) {
+  c(paste0("| ", paste(names(df), collapse = " | "), " |"),
+    paste0("|", paste(rep("---", ncol(df)), collapse = "|"), "|"),
+    apply(df, 1, function(r) paste0("| ", paste(r, collapse = " | "), " |")))
+}
+md_df <- comparison %>%
+  transmute(variant, form, N = n, coef = fmt(estimate, 4), `std. error` = fmt(std_error, 4),
+            `t` = fmt(t_stat, 2), `p` = fmt(p_value), `p (HAC)` = fmt(p_value_hac),
+            R2 = fmt(r2), `adj. R2` = fmt(adj_r2), RMSE = fmt(sigma_rmse, 4),
+            AIC = fmt(aic, 1), BIC = fmt(bic, 1),
+            `dAIC vs no UNC` = fmt(delta_aic_vs_no_unc, 2), `F-test p` = fmt(p_f_vs_no_unc))
+takeaways <- comparison %>%
+  mutate(line = sprintf("- **%s** (%s form): coefficient %s, p = %s (%s; HAC p = %s); dAIC vs no-UNC model %s, nested F-test p = %s.",
+                        variant, form, fmt(estimate, 4), fmt(p_value), sig_label(p_value),
+                        fmt(p_value_hac), fmt(delta_aic_vs_no_unc, 2), fmt(p_f_vs_no_unc))) %>%
+  pull(line)
+align_notes <- comparison %>%
+  mutate(line = sprintf("- %s (%s): N = %d, %s to %s; dropped %d window quarter(s): %s",
+                        variant, form, n, first_quarter, last_quarter, n_dropped,
+                        ifelse(n_dropped == 0, "none", dropped_quarters))) %>%
+  pull(line)
+
+writeLines(c(
+  "# Equation 3: CCUI variant comparison",
+  "",
+  paste0("Window: ", format(cmp_start), " to ", format(cmp_end),
+         ". Same Equation 3 specification for every variant: dln C on dln Ydisp, lagged rate gap, UNC, ",
+         "lagged dln C, COVID impulse dummies (2020 Q2 to 2022 Q2)",
+         if (any(grepl("tariff_can", sapply(cmp_runs, function(r) paste(r$run$rhs, collapse = " "))))) ", and T^CAN where it varies" else "",
+         ". `level` uses UNC_t (Model 2 form); `change` uses the first difference of UNC (Model 3 form, the final model)."),
+  "",
+  "UNC series are the CCUI divided by 100 (EPU convention). Native scales differ: original and v2 are full-sample 0-100; ",
+  "realtime is the fixed-baseline index (100 +/- 10), so compare t-stats, p-values and fit rather than coefficient sizes.",
+  "",
+  md_table(md_df),
+  "",
+  "## Sample alignment",
+  "",
+  align_notes,
+  "",
+  "Detail by quarter: `output/eq3_sample_alignment.csv`.",
+  "",
+  "## Takeaway",
+  "",
+  takeaways,
+  "",
+  "These are in-sample results on a short sample; the script has no out-of-sample backtest for Equation 3 ",
+  "(only the 2026 Q3-Q4 forecast, which is not comparable across variants), so predictive power is judged by ",
+  "AIC/BIC and the nested F-test against the same model without UNC."
+), "output/eq3_ccui_variant_summary.md")
+cat("\nWrote output/eq3_ccui_variant_comparison.csv, eq3_ccui_variant_coefficients.csv, ",
+    "eq3_sample_alignment.csv, eq3_ccui_variant_summary.md\n", sep = "")
 
 # ============================================================
 # STEP 9: FORECAST 2026 Q3 AND Q4
@@ -654,7 +898,7 @@ if (any(is.na(needed))) {
     newdata <- tibble(
       dln_ydisp = dln_ydisp, r_gap_lag1 = r_gap_lag1, unc = unc,
       d_unc = d_unc, tariff_can = tariff, dln_c_lag1 = dln_c_lag1,
-      d_2020q2 = 0, d_2020q3 = 0, D_covid = 0
+      !!!covid_zero, D_covid = 0
     )
     as.numeric(predict(m_final, newdata = newdata))
   }
@@ -663,7 +907,7 @@ if (any(is.na(needed))) {
     dln_ydisp  = log(1 + ydisp_growth_q3_pct / 100),
     r_gap_lag1 = last_obs$r_gap,
     unc        = epu_q3 / 100,
-    d_unc      = epu_q3 / 100 - last_obs$unc,   # Q3 uncertainty minus Q2
+    d_unc      = log(epu_q3 / 100) - log(last_obs$unc),   # Q3 vs Q2, log change
     tariff     = if (tariff_in_model) tariff_can_q3_2026 else 0,
     dln_c_lag1 = last_obs$dln_c
   )
@@ -686,7 +930,7 @@ if (any(is.na(needed))) {
         dln_ydisp  = log(1 + ydisp_growth_q4_pct / 100),
         r_gap_lag1 = r_gap_q3,
         unc        = epu_q4 / 100,
-        d_unc      = (epu_q4 - epu_q3) / 100,   # 0: Q4 held at Q3 (random walk)
+        d_unc      = log(epu_q4 / epu_q3),   # 0: Q4 held at Q3 (random walk)
         tariff     = .x,
         dln_c_lag1 = dlnc_q3
       )),

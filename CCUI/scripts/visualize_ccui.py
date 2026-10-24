@@ -315,7 +315,7 @@ def plot_ccui_vs_macro(df: pd.DataFrame, output_dir: str | None = None) -> None:
 # --- Correlations -------------------------------------------------------------
 CORR_COLS = [
     "ccui", "household_risk_z", "lose_job_z", "find_job_z", "infl_uncertainty_z",
-    "epu_z", "search_attention_z", "inflation", "cons_growth_qq",
+    "epu_z", "inflation", "cons_growth_qq",
 ]
 
 
@@ -391,7 +391,7 @@ def run_correlations(macro: pd.DataFrame, output_dir: str | None = FIG_DIR,
 
     ll = lead_lag_table(
         macro,
-        indicators=["ccui", "household_risk_z", "epu_z", "search_attention_z"],
+        indicators=["ccui", "household_risk_z", "epu_z"],
         targets=["inflation", "cons_growth_qq"],
         max_lag=4,
         exclude_covid=True,
@@ -408,7 +408,6 @@ if __name__ == "__main__":
         build_ccui,
         build_csce_components,
         load_epu,
-        load_trends,
         save_outputs,
     )
     from data_cleaning import clean_data, extract_aggregate_variables
@@ -418,7 +417,7 @@ if __name__ == "__main__":
     cleaned = clean_data(extract_aggregate_variables(raw))
 
     csce_components = build_csce_components(cleaned)
-    ccui = build_ccui(cleaned, load_epu(), load_trends())
+    ccui = build_ccui(cleaned, load_epu())
 
     print("\n" + "=" * 80)
     print("CCUI VISUALIZATION AND EXPORT")

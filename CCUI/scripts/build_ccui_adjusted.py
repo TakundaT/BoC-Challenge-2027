@@ -1,7 +1,9 @@
 """
 Real-time (vintage-consistent) CCUI.
 
-Fixes three issues in build_ccui.py:
+Same two components and 50/50 weights as build_ccui.py (CSCE household risk
+and EPU); only the standardization and vintage handling differ. Fixes three
+issues in build_ccui.py:
   1. Look-ahead bias: z-scores use only data available up to each quarter
      (expanding window), or a FIXED baseline period (never revised).
   2. Revisions: no full-sample min-max rescale. Index = 100 + 10 * z,
@@ -19,7 +21,6 @@ from build_ccui import (
     PROCESSED_DIR,
     build_csce_components,
     load_epu,
-    load_trends,
 )
 
 # --- Settings -----------------------------------------------------------------
@@ -33,7 +34,6 @@ BASE_LEVEL, BASE_SCALE = 100.0, 10.0   # baseline mean = 100, 1 baseline SD = 10
 LAG_DAYS = {
     "csce": 75,     # collected in q, released in q+1
     "epu": 15,      # last month of the quarter is published shortly after month-end
-    "trends": 7,    # Google Trends is near real-time
 }
 
 
@@ -85,7 +85,6 @@ def to_quarterly(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 def build_realtime_ccui(
     survey_df: pd.DataFrame,
     epu_df: pd.DataFrame,
-    trends_df: pd.DataFrame,
     mode: str = "expanding",
 ) -> pd.DataFrame:
     z = SCALERS[mode]
@@ -106,17 +105,11 @@ def build_realtime_ccui(
     out = out.join(epu_q, how="left")
     out["epu_z"] = z(np.log(out["epu_index"]))
 
-    # Search: z-score each keyword, average into ONE component
-    keyword_cols = [c for c in trends_df.columns if c != "date"]
-    trends_q = to_quarterly(trends_df, keyword_cols)
-    out = out.join(trends_q, how="left")
-    out["search_attention_z"] = pd.concat([z(out[k]) for k in keyword_cols], axis=1).mean(axis=1)
-
-    unmatched = out[["epu_index"] + keyword_cols].isna().any(axis=1)
+    unmatched = out["epu_index"].isna()
     if unmatched.any():
-        print(f"WARNING: missing EPU/trends for: {out.index[unmatched].date.tolist()}")
+        print(f"WARNING: missing EPU for: {out.index[unmatched].date.tolist()}")
 
-    # Composite (same 50/25/25 weights); no min-max rescale
+    # Composite (same 50/50 weights); no min-max rescale
     out["ccui_raw"] = sum(w * out[c] for c, w in CCUI_WEIGHTS.items())
     out["ccui"] = BASE_LEVEL + BASE_SCALE * out["ccui_raw"]
 
@@ -137,7 +130,7 @@ def vintage(ccui: pd.DataFrame, as_of: str) -> pd.DataFrame:
 
 def save_realtime(ccui_exp: pd.DataFrame, ccui_fix: pd.DataFrame) -> None:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    cols = ["date", "household_risk_z", "epu_z", "search_attention_z", "ccui", "available_date"]
+    cols = ["date", "household_risk_z", "epu_z", "ccui", "available_date"]
     ccui_exp[cols].to_csv(PROCESSED_DIR / "ccui_realtime_expanding.csv", index=False)
     ccui_fix[cols].to_csv(PROCESSED_DIR / "ccui_realtime_fixedbase.csv", index=False)
     print(f"Saved real-time CCUI files to {PROCESSED_DIR}")
@@ -150,9 +143,9 @@ if __name__ == "__main__":
     raw = load_data()
     cleaned = clean_data(extract_aggregate_variables(raw))
 
-    epu, trends = load_epu(), load_trends()
-    exp = build_realtime_ccui(cleaned, epu, trends, mode="expanding")
-    fix = build_realtime_ccui(cleaned, epu, trends, mode="fixed")
+    epu = load_epu()
+    exp = build_realtime_ccui(cleaned, epu, mode="expanding")
+    fix = build_realtime_ccui(cleaned, epu, mode="fixed")
     save_realtime(exp, fix)
 
     print(exp[["date", "ccui", "available_date"]].dropna().tail())

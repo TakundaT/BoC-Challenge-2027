@@ -1173,3 +1173,67 @@ if (any(is.na(needed))) {
   cat("Growth in % per quarter; levels in millions of chained 2017 CAD (annual rate)\n")
   print(forecast_table)
 }
+
+# Optional risk-scenario inputs. This block is inert unless the dedicated
+# fixed-baseline CCUI v2 builder has been run; existing equation outputs remain
+# unchanged when its series file is absent.
+scenario_series_path <- "output/risk_scenarios/ccui_v2_realtime_series.csv"
+if (file.exists(scenario_series_path)) {
+  scenario_uncertainty <- readr::read_csv(scenario_series_path, show_col_types = FALSE) %>%
+    transmute(
+      quarter = as.yearqtr(as.Date(date)),
+      unc_ccui_v2_realtime = ccui_v2_realtime_z
+    ) %>%
+    arrange(quarter)
+  scenario_eq3 <- eq3 %>%
+    left_join(scenario_uncertainty, by = "quarter") %>%
+    arrange(quarter) %>%
+    mutate(d_unc_ccui_v2_realtime =
+             unc_ccui_v2_realtime - dplyr::lag(unc_ccui_v2_realtime)) %>%
+    filter(quarter >= cmp_start, quarter <= cmp_end)
+  scenario_run <- run_eq3_unc(
+    scenario_eq3, "unc_ccui_v2_realtime", form = "change"
+  )
+  scenario_model <- scenario_run$model
+  scenario_covariance <- NeweyWest(scenario_model, lag = 4, prewhite = FALSE)
+  scenario_dir <- "output/risk_scenarios"
+  dir.create(scenario_dir, recursive = TRUE, showWarnings = FALSE)
+
+  readr::write_csv(
+    tibble(term = names(coef(scenario_model)), estimate = unname(coef(scenario_model))),
+    file.path(scenario_dir, "eq3_ccui_v2_realtime_coefficients.csv")
+  )
+  scenario_covariance_export <- as.data.frame(scenario_covariance, check.names = FALSE)
+  scenario_covariance_export <- data.frame(
+    term = rownames(scenario_covariance),
+    scenario_covariance_export,
+    check.names = FALSE
+  )
+  readr::write_csv(
+    scenario_covariance_export,
+    file.path(scenario_dir, "eq3_ccui_v2_realtime_hac_covariance.csv")
+  )
+  scenario_matrix <- model.matrix(scenario_model)
+  scenario_last <- nrow(scenario_run$data)
+  readr::write_csv(
+    tibble(term = colnames(scenario_matrix),
+           value = as.numeric(scenario_matrix[scenario_last, ])),
+    file.path(scenario_dir, "eq3_ccui_v2_realtime_inputs.csv")
+  )
+  scenario_last_quarter <- as.Date(tail(scenario_run$data$quarter, 1L))
+  readr::write_csv(
+    tibble(
+      variant = "unc_ccui_v2_realtime",
+      form = "change",
+      n = nobs(scenario_model),
+      first_quarter = format(min(scenario_run$data$quarter), "%Y Q%q"),
+      last_quarter = format(max(scenario_run$data$quarter), "%Y Q%q"),
+      last_dln_c = tail(scenario_run$data$dln_c, 1L),
+      last_quarter_date = format(scenario_last_quarter, "%Y-%m-%d"),
+      unc_term = scenario_run$unc_term,
+      hac_lag = 4L,
+      covariance_method = "Newey-West, lag 4, prewhite FALSE"
+    ),
+    file.path(scenario_dir, "eq3_ccui_v2_realtime_model_metadata.csv")
+  )
+}

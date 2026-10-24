@@ -778,6 +778,37 @@ align_notes <- comparison %>%
                         ifelse(n_dropped == 0, "none", dropped_quarters))) %>%
   pull(line)
 
+# CCUI construction audit (written by CCUI/scripts/audit_ccui_construction.py; diagnostics only)
+audit_path <- "output/ccui_construction_audit.csv"
+audit_lines <- if (file.exists(audit_path)) {
+  au <- readr::read_csv(audit_path, show_col_types = FALSE, col_types = readr::cols(.default = "c"))
+  au_get <- function(v, m, comp = NA_character_) {
+    r <- au[au$variant == v & au$metric == m & (is.na(comp) | au$component %in% comp), "value"][[1]]
+    if (length(r)) r[1] else NA_character_
+  }
+  au_fmt <- function(x) ifelse(is.na(suppressWarnings(as.numeric(x))), x, fmt(as.numeric(x), 3))
+  au_df <- do.call(rbind, lapply(unique(au$variant), function(v) data.frame(
+    variant = v,
+    `CSCE window` = au_get(v, "standardization_window", "csce"),
+    `EPU window` = au_get(v, "standardization_window", "epu"),
+    `applied weights (CSCE/EPU)` = paste(au_fmt(au_get(v, "applied_weight", "csce")), au_fmt(au_get(v, "applied_weight", "epu")), sep = " / "),
+    `Eq3 var share (CSCE/EPU)` = paste(au_fmt(au_get(v, "eq3_var_share_of_component_sum", "csce")), au_fmt(au_get(v, "eq3_var_share_of_component_sum", "epu")), sep = " / "),
+    `corr(CSCE, EPU)` = au_fmt(au_get(v, "eq3_corr_csce_epu")),
+    `corr(UNC, EPU)` = au_fmt(au_get(v, "eq3_corr_unc_epu_z")),
+    check.names = FALSE)))
+  au_warn <- character(0)
+  flagged <- !is.na(au$flag) & nzchar(au$flag)
+  if (any(flagged)) au_warn <- paste0("- WARNING (", au$variant[flagged], "): ", au$flag[flagged])
+  c("## CCUI construction audit", "",
+    "Full diagnostics: `output/ccui_construction_audit.md` and `output/ccui_construction_audit.csv` ",
+    "(standardization windows, z-score means/SDs, applied weights, variance contributions, missing components). Key findings:",
+    "", md_table(au_df), "",
+    if (length(au_warn)) au_warn else "- No audit warnings were raised.", "")
+} else {
+  c("## CCUI construction audit", "",
+    "Not found: run `python CCUI/scripts/audit_ccui_construction.py` from the repository root, then re-run this script.", "")
+}
+
 writeLines(c(
   "# Equation 3: CCUI variant comparison",
   "",
@@ -810,6 +841,7 @@ writeLines(c(
   "",
   takeaways,
   "",
+  audit_lines,
   "These are in-sample results on a short sample; the script has no out-of-sample backtest for Equation 3 ",
   "(only the 2026 Q3-Q4 forecast, which is not comparable across variants), so predictive power is judged by ",
   "AIC/BIC and the nested F-test against the same model without UNC."

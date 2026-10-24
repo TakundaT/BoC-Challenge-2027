@@ -539,11 +539,15 @@ cat("\nObservations used:", nobs(m_base), "\n")
 # Re-runs the same Equation 3 specification (same regressors, same lag
 # structure, same COVID impulse dummies and tariff rule as Models 2 and 3
 # above) with UNC taken from three quarter-keyed CCUI series:
-#   unc_ccui_original : CCUI/data/processed/ccui_index.csv          (v1, full-sample 0-100)
+#   unc_ccui_original : CCUI/data/processed/ccui_old_vs_new.csv, ccui_old
+#                       (v1: CSCE-based CCUI, full-sample 0-100)
 #   unc_ccui_realtime : CCUI/data/processed/ccui_realtime_fixedbase.csv
 #                       (fixed-baseline, never revised; native scale 100 +/- 10)
 #   unc_ccui_v2       : CCUI/data/processed/ccui_old_vs_new.csv, ccui_new
-#                       (v2: household-risk subindex, full-sample 0-100)
+#                       (v2: household-risk subindex, full-sample 0-100;
+#                       identical to ccui_index.csv, which is the v2 build)
+# NOTE: ccui_index.csv holds the v2 series, so it must not be used for
+# "original" (doing so made original and v2 numerically identical).
 # Scaling follows the EPU convention above (UNC = index / 100). The three
 # series keep their native scales, so compare t-stats, p-values and fit
 # rather than raw coefficient sizes. CCUI can be 0, so the "change" form
@@ -557,7 +561,7 @@ cmp_window <- seq(cmp_start, cmp_end, by = 0.25)
 
 ccui_sources <- tribble(
   ~variant,             ~path,                                           ~column,
-  "unc_ccui_original",  "CCUI/data/processed/ccui_index.csv",            "ccui",
+  "unc_ccui_original",  "CCUI/data/processed/ccui_old_vs_new.csv",       "ccui_old",
   "unc_ccui_realtime",  "CCUI/data/processed/ccui_realtime_fixedbase.csv", "ccui",
   "unc_ccui_v2",        "CCUI/data/processed/ccui_old_vs_new.csv",       "ccui_new"
 )
@@ -572,6 +576,16 @@ ccui_list <- pmap(ccui_sources, read_ccui_variant)
 ccui_unc  <- reduce(ccui_list, full_join, by = "quarter") %>% arrange(quarter)
 stopifnot(!anyDuplicated(ccui_unc$quarter))
 variants <- ccui_sources$variant
+
+# Guard: two variants must never be numerically identical over their
+# overlapping quarters (this is how the v2 = original aliasing went unnoticed).
+for (pair in combn(variants, 2, simplify = FALSE)) {
+  ov <- ccui_unc[complete.cases(ccui_unc[, pair]), ]
+  if (nrow(ov) > 0 && isTRUE(all.equal(ov[[pair[1]]], ov[[pair[2]]], tolerance = 1e-8))) {
+    stop("CCUI variants ", pair[1], " and ", pair[2], " are numerically identical over ",
+         nrow(ov), " overlapping quarters; check the source file/column mapping.")
+  }
+}
 
 # Shared analysis frame: Equation 3 regressors for the non-UNC terms,
 # CCUI variants merged by quarter, first differences built before the window
@@ -598,6 +612,7 @@ merge_diag <- bind_rows(lapply(seq_along(variants), function(i) {
     source_min_q     = format(min(x$quarter)),
     source_max_q     = format(max(x$quarter)),
     source_na        = sum(is.na(x[[v]])),
+    source_n_quarters = sum(!is.na(x[[v]])),
     window_rows      = nrow(eq3_cmp),
     window_min_q     = format(min(eq3_cmp$quarter[!is.na(eq3_cmp[[v]])])),
     window_max_q     = format(max(eq3_cmp$quarter[!is.na(eq3_cmp[[v]])])),
@@ -677,6 +692,19 @@ no_unc_for <- function(r) {
 comparison <- bind_rows(lapply(cmp_runs, function(r) {
   fit_row(r$run, r$variant, r$form, no_unc_for(r))
 }))
+# delta_aic_vs_no_unc = AIC(with UNC) - AIC(no UNC); negative = UNC improves fit
+comparison <- comparison %>%
+  mutate(delta_aic_definition = ifelse(is.na(delta_aic_vs_no_unc), NA_character_,
+                                       "AIC(with_unc) - AIC(no_unc); negative = better fit than no-UNC baseline"),
+         delta_aic_interpretation = case_when(is.na(delta_aic_vs_no_unc) ~ NA_character_,
+                                              delta_aic_vs_no_unc < 0 ~ "improves fit vs no-UNC",
+                                              TRUE ~ "does not improve fit vs no-UNC")) %>%
+  left_join(merge_diag %>%
+              transmute(variant, source_first_quarter = source_min_q, source_last_quarter = source_max_q,
+                        source_n_quarters),
+            by = "variant") %>%
+  rename(effective_first_quarter = first_quarter, effective_last_quarter = last_quarter) %>%
+  relocate(source_first_quarter, source_last_quarter, source_n_quarters, .before = n)
 coefficients_cmp <- bind_rows(lapply(cmp_runs, function(r) coef_rows(r$run, r$variant, r$form)))
 
 # Sample alignment: every window quarter, per variant and form
@@ -696,9 +724,11 @@ sample_alignment <- bind_rows(lapply(cmp_runs, function(r) {
 
 cat("\n\n===== CCUI variants in Equation 3 (", format(cmp_start), " to ", format(cmp_end), ") =====\n", sep = "")
 print(as.data.frame(comparison %>%
-        select(variant, form, n, estimate, std_error, t_stat, p_value, p_value_hac,
+        select(variant, form, source_first_quarter, source_last_quarter, source_n_quarters, n,
+               effective_first_quarter, effective_last_quarter, estimate, std_error, t_stat, p_value, p_value_hac,
                r2, adj_r2, sigma_rmse, aic, bic, delta_aic_vs_no_unc, p_f_vs_no_unc) %>%
         mutate(across(where(is.numeric), ~ signif(.x, 4)))), row.names = FALSE)
+cat("\ndelta_aic_vs_no_unc = AIC(with UNC) - AIC(no UNC); negative = UNC improves fit vs the no-UNC baseline.\n")
 cat("\nDropped quarters per model (window quarters not used):\n")
 print(as.data.frame(comparison %>% distinct(variant, form, n, n_dropped, dropped_quarters)), row.names = FALSE)
 
@@ -721,15 +751,19 @@ md_df <- comparison %>%
             `t` = fmt(t_stat, 2), `p` = fmt(p_value), `p (HAC)` = fmt(p_value_hac),
             R2 = fmt(r2), `adj. R2` = fmt(adj_r2), RMSE = fmt(sigma_rmse, 4),
             AIC = fmt(aic, 1), BIC = fmt(bic, 1),
-            `dAIC vs no UNC` = fmt(delta_aic_vs_no_unc, 2), `F-test p` = fmt(p_f_vs_no_unc))
+            `dAIC = AIC(with UNC) - AIC(no UNC)` = fmt(delta_aic_vs_no_unc, 2), `F-test p` = fmt(p_f_vs_no_unc))
 takeaways <- comparison %>%
-  mutate(line = sprintf("- **%s** (%s form): coefficient %s, p = %s (%s; HAC p = %s); dAIC vs no-UNC model %s, nested F-test p = %s.",
+  mutate(line = sprintf("- **%s** (%s form): coefficient %s, p = %s (%s; HAC p = %s); dAIC = AIC(with UNC) - AIC(no UNC) = %s (%s), nested F-test p = %s.",
                         variant, form, fmt(estimate, 4), fmt(p_value), sig_label(p_value),
-                        fmt(p_value_hac), fmt(delta_aic_vs_no_unc, 2), fmt(p_f_vs_no_unc))) %>%
+                        fmt(p_value_hac), fmt(delta_aic_vs_no_unc, 2), delta_aic_interpretation, fmt(p_f_vs_no_unc))) %>%
   pull(line)
+coverage_df <- merge_diag %>%
+  transmute(variant, `first quarter` = source_min_q, `last quarter` = source_max_q,
+            `available quarters` = source_n_quarters)
 align_notes <- comparison %>%
-  mutate(line = sprintf("- %s (%s): N = %d, %s to %s; dropped %d window quarter(s): %s",
-                        variant, form, n, first_quarter, last_quarter, n_dropped,
+  mutate(line = sprintf("- %s (%s): effective estimation window %s to %s, N = %d (after merge, %s-%s window filter and complete cases); dropped %d window quarter(s): %s",
+                        variant, form, effective_first_quarter, effective_last_quarter, n,
+                        format(cmp_start), format(cmp_end), n_dropped,
                         ifelse(n_dropped == 0, "none", dropped_quarters))) %>%
   pull(line)
 
@@ -746,6 +780,13 @@ writeLines(c(
   "realtime is the fixed-baseline index (100 +/- 10), so compare t-stats, p-values and fit rather than coefficient sizes.",
   "",
   md_table(md_df),
+  "",
+  "**dAIC sign convention:** `delta_aic_vs_no_unc` = AIC(with UNC) - AIC(no UNC), both on the same sample. ",
+  "Negative means adding UNC improves fit vs the no-UNC baseline; positive means it does not.",
+  "",
+  "## Source coverage by variant (before the window filter)",
+  "",
+  md_table(coverage_df),
   "",
   "## Sample alignment",
   "",

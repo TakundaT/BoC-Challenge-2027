@@ -27,7 +27,7 @@ We have built a quarterly Canadian Consumer Uncertainty Index (CCUI) spanning 20
 **Component correlations:**
 - CSCE and EPU: r = 0.49 (moderate; EPU adds policy signal)
 
-**Recent trend:** The latest reading (2026Q2) is 79.5, down from the 2025Q1 peak but still in the upper range of the 12-year history, indicating persistent uncertainty.
+**Recent trend:** The latest reading (2026Q2) is 81.9, down from the 2025Q1 peak but still in the upper range of the 12-year history, indicating persistent uncertainty.
 
 ## Current Status & Next Steps
 

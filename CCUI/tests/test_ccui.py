@@ -78,3 +78,27 @@ def test_weights_and_output_columns(tmp_path, monkeypatch):
                                  "household_risk_z", "epu_z", "ccui_raw", "ccui"]
     comp = pd.read_csv(tmp_path / "csce_components.csv")
     assert {"lose_job_avg", "find_job_avg", "household_risk_index"} <= set(comp.columns)
+
+
+def test_audit_recovers_nominal_weights_and_flags_window_mismatch():
+    from audit_ccui_construction import audit_variant
+
+    rng = np.random.default_rng(1)
+    d = pd.DataFrame({"date": pd.date_range("2014-10-01", periods=20, freq="QS")})
+    d["csce"] = rng.normal(size=20)
+    d["epu"] = rng.normal(size=20)
+    d["csce"] = (d["csce"] - d["csce"].mean()) / d["csce"].std()
+    d["epu"] = (d["epu"] - d["epu"].mean()) / d["epu"].std()
+    d["raw"] = 0.5 * d["csce"] + 0.5 * d["epu"]
+    d["epu_index"] = 100.0
+    d["log_epu"] = np.log(d["epu_index"])
+    spec = dict(df=d, csce="csce", epu="epu", unc="raw", raw_unc="raw", csce_src="s", epu_src="s",
+                csce_raw=None, mode="full", unc_scaling="none")
+    rows, flags = audit_variant("v", spec)
+    w = {r["component"]: r["value"] for r in rows if r["metric"] == "applied_weight"}
+    assert w["csce"] == pytest.approx(0.5) and w["epu"] == pytest.approx(0.5)
+    assert flags == []
+
+    d.loc[0, "epu"] = np.nan
+    _, flags = audit_variant("v", spec)
+    assert any("missing" in f for f in flags)

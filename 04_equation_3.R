@@ -842,12 +842,157 @@ writeLines(c(
   takeaways,
   "",
   audit_lines,
+  "## Weight sensitivity",
+  "",
+  "A pre-declared CSCE/EPU weight grid (robustness only, not optimization) is reported in ",
+  "`output/eq3_ccui_weight_sensitivity_summary.md`, `output/eq3_ccui_weight_sensitivity.csv` and ",
+  "`output/fig_eq3_ccui_weight_sensitivity.png`.",
+  "",
   "These are in-sample results on a short sample; the script has no out-of-sample backtest for Equation 3 ",
   "(only the 2026 Q3-Q4 forecast, which is not comparable across variants), so predictive power is judged by ",
   "AIC/BIC and the nested F-test against the same model without UNC."
 ), "output/eq3_ccui_variant_summary.md")
 cat("\nWrote output/eq3_ccui_variant_comparison.csv, eq3_ccui_variant_coefficients.csv, ",
     "eq3_sample_alignment.csv, eq3_ccui_variant_summary.md\n", sep = "")
+
+# ============================================================
+# CCUI WEIGHT SENSITIVITY (robustness extension; baseline logic above is unchanged)
+#
+# Pre-declared, fixed grid of CSCE weights: 0, 0.3, 0.5, 0.7, 1 (EPU weight = 1 - CSCE
+# weight). It is NOT a search for optimal weights. The composite is rebuilt from the v2
+# standardized components saved in ccui_old_vs_new.csv (household_risk_z, epu_z), with the
+# same min-max 0-100 rescale and /100 convention as unc_ccui_v2 (w = 0.5 reproduces
+# unc_ccui_v2). Same Eq. 3 window, complete-case rule and regressors as the comparison above.
+# ============================================================
+sens_grid <- c(0, 0.3, 0.5, 0.7, 1)
+sens_src <- readr::read_csv("CCUI/data/processed/ccui_old_vs_new.csv", show_col_types = FALSE) %>%
+  transmute(quarter = as.yearqtr(as.Date(date)), csce_z = household_risk_z, epu_z = epu_z) %>%
+  arrange(quarter)
+stopifnot(!anyDuplicated(sens_src$quarter))
+sens_cols <- sprintf("unc_csce_w%03d", round(sens_grid * 100))
+for (i in seq_along(sens_grid)) {
+  raw <- sens_grid[i] * sens_src$csce_z + (1 - sens_grid[i]) * sens_src$epu_z
+  sens_src[[sens_cols[i]]] <- (raw - min(raw, na.rm = TRUE)) /
+    (max(raw, na.rm = TRUE) - min(raw, na.rm = TRUE)) * 100 / 100
+}
+# Consistency check: w = 0.5 must reproduce unc_ccui_v2
+chk <- inner_join(sens_src[, c("quarter", "unc_csce_w050")], ccui_unc[, c("quarter", "unc_ccui_v2")],
+                  by = "quarter")
+stopifnot(isTRUE(all.equal(chk$unc_csce_w050, chk$unc_ccui_v2, tolerance = 1e-8)))
+
+eq3_sens <- eq3 %>% left_join(sens_src[, c("quarter", sens_cols)], by = "quarter")
+for (v in sens_cols) eq3_sens[[paste0("d_", v)]] <- eq3_sens[[v]] - dplyr::lag(eq3_sens[[v]])
+eq3_sens <- eq3_sens %>% filter(quarter >= cmp_start, quarter <= cmp_end)
+
+sens_rows <- list()
+for (form in c("level", "change")) {
+  for (i in seq_along(sens_grid)) {
+    run <- run_eq3_unc(eq3_sens, sens_cols[i], form)
+    base_run <- run_eq3_unc(eq3_sens[eq3_sens$quarter %in% run$data$quarter, ], NULL, form)
+    sens_rows[[length(sens_rows) + 1]] <- fit_row(run, sens_cols[i], form, base_run) %>%
+      mutate(w_csce = sens_grid[i], w_epu = 1 - sens_grid[i], df_resid = df.residual(run$model))
+  }
+}
+sens <- bind_rows(sens_rows) %>%
+  rename(effective_first_quarter = first_quarter, effective_last_quarter = last_quarter) %>%
+  mutate(ci95_low  = estimate - qt(0.975, df_resid) * std_error,
+         ci95_high = estimate + qt(0.975, df_resid) * std_error) %>%
+  select(form, w_csce, w_epu, unc_term, estimate, std_error, ci95_low, ci95_high, p_value,
+         p_value_hac, t_stat, delta_aic_vs_no_unc, r2, adj_r2, n, effective_first_quarter,
+         effective_last_quarter, n_dropped, dropped_quarters)
+write_csv(sens, "output/eq3_ccui_weight_sensitivity.csv")
+
+cat("\n\n===== CCUI weight sensitivity (pre-declared grid) =====\n")
+print(as.data.frame(sens %>% select(form, w_csce, w_epu, estimate, std_error, p_value, p_value_hac,
+                                    delta_aic_vs_no_unc, n)), row.names = FALSE)
+
+# Figures
+sens_plot <- sens %>%
+  mutate(form_label = factor(ifelse(form == "level", "Level (UNC_t)", "First difference (dUNC_t)"),
+                             levels = c("Level (UNC_t)", "First difference (dUNC_t)")))
+fig_theme <- theme_minimal(base_size = 14) +
+  theme(legend.position = "none", strip.text = element_text(face = "bold"),
+        plot.title = element_text(face = "bold"))
+fig_coef <- ggplot(sens_plot, aes(w_csce, estimate, colour = form_label)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+  geom_errorbar(aes(ymin = ci95_low, ymax = ci95_high), width = 0.03, linewidth = 0.8) +
+  geom_line(linewidth = 0.6, alpha = 0.6) +
+  geom_point(size = 3) +
+  facet_wrap(~ form_label, scales = "free_y") +
+  scale_x_continuous(breaks = sens_grid) +
+  scale_colour_manual(values = c("#1b6ca8", "#d95f02")) +
+  labs(title = "Equation 3: uncertainty coefficient vs CCUI weight on CSCE",
+       subtitle = paste0("Pre-declared grid (EPU weight = 1 - CSCE weight); 95% CI from OLS SE; ",
+                         format(cmp_start), " to ", format(cmp_end), " aligned sample"),
+       x = "CSCE weight (w_csce)", y = "Uncertainty coefficient estimate") +
+  fig_theme
+ggsave("output/fig_eq3_ccui_weight_sensitivity.png", fig_coef, width = 11, height = 5.5, dpi = 200,
+       bg = "white")
+
+fig_p <- ggplot(sens_plot, aes(w_csce, p_value, colour = form_label)) +
+  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "grey40") +
+  geom_line(linewidth = 0.6, alpha = 0.6) +
+  geom_point(size = 3) +
+  facet_wrap(~ form_label) +
+  scale_x_continuous(breaks = sens_grid) +
+  scale_y_continuous(limits = c(0, 1)) +
+  scale_colour_manual(values = c("#1b6ca8", "#d95f02")) +
+  labs(title = "Equation 3: uncertainty p-value vs CCUI weight on CSCE",
+       subtitle = "OLS p-values; dashed line = 0.05",
+       x = "CSCE weight (w_csce)", y = "p-value") +
+  fig_theme
+ggsave("output/fig_eq3_ccui_weight_sensitivity_pvalues.png", fig_p, width = 11, height = 5.5, dpi = 200,
+       bg = "white")
+
+# Summary
+sens_sign <- sens %>% group_by(form) %>%
+  summarise(n_neg = sum(estimate < 0), n_pos = sum(estimate > 0),
+            min_p = min(p_value), min_p_hac = min(p_value_hac, na.rm = TRUE),
+            n_sig5 = sum(p_value < 0.05), n_sig5_hac = sum(p_value_hac < 0.05),
+            min_daic = min(delta_aic_vs_no_unc), .groups = "drop")
+sens_md <- sens %>%
+  transmute(form, w_csce, w_epu, estimate = fmt(estimate, 4), `std. error` = fmt(std_error, 4),
+            `p (OLS)` = fmt(p_value), `p (HAC)` = fmt(p_value_hac), `t` = fmt(t_stat, 2),
+            `dAIC vs no UNC` = fmt(delta_aic_vs_no_unc, 2), `adj. R2` = fmt(adj_r2, 4), N = n)
+sens_conclusion <- if (all(sens_sign$n_sig5 == 0) && all(sens_sign$n_sig5_hac == 0)) {
+  "No weight in the grid gives a coefficient significant at 5% (OLS or HAC) in either form, so the null conclusion does not depend on the CSCE/EPU weighting."
+} else {
+  "At least one grid point is significant at 5% (OLS or HAC); see the table. Treat this as one of ten pre-declared cells, not a selected result."
+}
+writeLines(c(
+  "# Equation 3: CCUI weight sensitivity",
+  "",
+  paste0("**Pre-declared robustness grid, not optimization.** CSCE weight in {", paste(sens_grid, collapse = ", "),
+         "}, EPU weight = 1 - CSCE weight. Every cell is reported; no weight was searched for or selected."),
+  "",
+  paste0("The composite is rebuilt from the v2 standardized components (household-risk z-score and log-EPU z-score), ",
+         "min-max rescaled to 0-100 and divided by 100, as for `unc_ccui_v2` (w = 0.5 reproduces it). ",
+         "Window, complete-case rule and all non-uncertainty regressors are those of the CCUI variant comparison: ",
+         format(cmp_start), " to ", format(cmp_end), ", effective ", sens$effective_first_quarter[sens$form == "level"][1], " to ",
+         sens$effective_last_quarter[1], " (level N = ", sens$n[sens$form == "level"][1],
+         ", change N = ", sens$n[sens$form == "change"][1], "). w = 0 is the log-EPU z-score composite, so it is not identical to `unc_epu`."),
+  "",
+  md_table(sens_md),
+  "",
+  "`dAIC vs no UNC` = AIC(with UNC) - AIC(no UNC) on the same sample; positive means no fit gain. HAC = Newey-West, 4 lags, as elsewhere.",
+  "",
+  "## Interpretation",
+  "",
+  paste0("- Level form: ", sens_sign$n_neg[sens_sign$form == "level"], " of ", length(sens_grid),
+         " coefficients are negative; smallest OLS p = ", fmt(sens_sign$min_p[sens_sign$form == "level"]),
+         ", smallest HAC p = ", fmt(sens_sign$min_p_hac[sens_sign$form == "level"]), "."),
+  paste0("- Change form: ", sens_sign$n_neg[sens_sign$form == "change"], " of ", length(sens_grid),
+         " coefficients are negative; smallest OLS p = ", fmt(sens_sign$min_p[sens_sign$form == "change"]),
+         ", smallest HAC p = ", fmt(sens_sign$min_p_hac[sens_sign$form == "change"]), "."),
+  paste0("- ", sens_conclusion),
+  paste0("- Smallest dAIC vs no UNC across the grid: ", fmt(min(sens_sign$min_daic), 2), "."),
+  "- Caveat: with roughly 46-47 quarters and a heavily controlled model the test has low power; non-significance is not evidence of no effect.",
+  "- Scales are identical across weights (0-100 / 100), so coefficient sizes are comparable across the grid.",
+  "",
+  "Figures: `output/fig_eq3_ccui_weight_sensitivity.png` (coefficients with 95% CI, OLS SE) and ",
+  "`output/fig_eq3_ccui_weight_sensitivity_pvalues.png` (p-values vs 0.05). Data: `output/eq3_ccui_weight_sensitivity.csv`."
+), "output/eq3_ccui_weight_sensitivity_summary.md")
+cat("\nWrote output/eq3_ccui_weight_sensitivity.csv, eq3_ccui_weight_sensitivity_summary.md and two figures\n")
 
 # ============================================================
 # STEP 9: FORECAST 2026 Q3 AND Q4

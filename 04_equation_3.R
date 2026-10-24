@@ -538,7 +538,7 @@ cat("\nObservations used:", nobs(m_base), "\n")
 #
 # Re-runs the same Equation 3 specification (same regressors, same lag
 # structure, same COVID impulse dummies and tariff rule as Models 2 and 3
-# above) with UNC taken from three quarter-keyed CCUI series:
+# above) with UNC taken from three quarter-keyed CCUI series plus EPU as a fourth variant:
 #   unc_ccui_original : CCUI/data/processed/ccui_old_vs_new.csv, ccui_old
 #                       (v1: CSCE-based CCUI, full-sample 0-100; 50/50 CSCE + EPU, no Google Trends)
 #   unc_ccui_realtime : CCUI/data/processed/ccui_realtime_fixedbase.csv
@@ -546,6 +546,8 @@ cat("\nObservations used:", nobs(m_base), "\n")
 #   unc_ccui_v2       : CCUI/data/processed/ccui_old_vs_new.csv, ccui_new
 #                       (v2: household-risk subindex, full-sample 0-100;
 #                       identical to ccui_index.csv, which is the v2 build)
+#   unc_epu           : EPU (CANEPUINDXM) / 100, the same series as `unc` above,
+#                       restricted to the quarters where the CCUI variants are available
 # NOTE: ccui_index.csv holds the v2 series, so it must not be used for
 # "original" (doing so made original and v2 numerically identical).
 # Scaling follows the EPU convention above (UNC = index / 100). The three
@@ -572,10 +574,13 @@ read_ccui_variant <- function(variant, path, column) {
     arrange(quarter)
 }
 
-ccui_list <- pmap(ccui_sources, read_ccui_variant)
+# Variant 4: EPU, same transformation as the script's `unc` (EPU index / 100)
+epu_variant <- uncertainty %>% transmute(quarter, unc_epu = unc) %>% arrange(quarter)
+ccui_list <- c(pmap(ccui_sources, read_ccui_variant), list(epu_variant))
 ccui_unc  <- reduce(ccui_list, full_join, by = "quarter") %>% arrange(quarter)
 stopifnot(!anyDuplicated(ccui_unc$quarter))
-variants <- ccui_sources$variant
+ccui_variants <- ccui_sources$variant
+variants <- c(ccui_variants, "unc_epu")
 
 # Guard: two variants must never be numerically identical over their
 # overlapping quarters (this is how the v2 = original aliasing went unnoticed).
@@ -596,6 +601,12 @@ rows_post_merge <- nrow(eq3_ccui)
 for (v in variants) {
   eq3_ccui[[paste0("d_", v)]] <- eq3_ccui[[v]] - dplyr::lag(eq3_ccui[[v]])
 }
+# EPU is published for the whole window, so restrict it to the quarters where all
+# CCUI variants are available (per form); this keeps the sample identical.
+ccui_all_level  <- complete.cases(eq3_ccui[, ccui_variants])
+ccui_all_change <- complete.cases(eq3_ccui[, paste0("d_", ccui_variants)])
+eq3_ccui$unc_epu[!ccui_all_level]    <- NA_real_
+eq3_ccui$d_unc_epu[!ccui_all_change] <- NA_real_
 eq3_cmp <- eq3_ccui %>% filter(quarter >= cmp_start, quarter <= cmp_end)
 
 cat("\n\n===== CCUI variants: merge diagnostics =====\n")
@@ -776,8 +787,9 @@ writeLines(c(
          if (any(grepl("tariff_can", sapply(cmp_runs, function(r) paste(r$run$rhs, collapse = " "))))) ", and T^CAN where it varies" else "",
          ". `level` uses UNC_t (Model 2 form); `change` uses the first difference of UNC (Model 3 form, the final model)."),
   "",
-  "UNC series are the CCUI divided by 100 (EPU convention). Native scales differ: original and v2 are full-sample 0-100; ",
-  "realtime is the fixed-baseline index (100 +/- 10), so compare t-stats, p-values and fit rather than coefficient sizes.",
+  "UNC series are the CCUI variants and EPU, each divided by 100 (EPU convention). Native scales differ: original and v2 are full-sample 0-100; ",
+  "realtime is the fixed-baseline index (100 +/- 10); EPU is the Canada EPU index, restricted to the CCUI-available quarters ",
+  "for an identical sample, so compare t-stats, p-values and fit rather than coefficient sizes.",
   "",
   md_table(md_df),
   "",

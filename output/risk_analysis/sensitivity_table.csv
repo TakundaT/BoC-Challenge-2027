@@ -1,0 +1,9 @@
+driver,term,unit,horizon,impact_pp
+Oil +10%,dln_oil,10,1-quarter,0.2506579949622713
+Oil +10%,dln_oil,10,4-quarter cumulative,0.43273940049121123
+Import prices +1 pp,dln_import,1,1-quarter,0.05187615436200798
+Import prices +1 pp,dln_import,1,4-quarter cumulative,0.08955970441630572
+REER growth +1 pp (lag),dln_reer_lag1,1,1-quarter,0.07273118375569142
+REER growth +1 pp (lag),dln_reer_lag1,1,4-quarter cumulative,0.1255641132060894
+Supply chain +1 GSCPI,sc,1,1-quarter,0.34273462697966134
+Supply chain +1 GSCPI,sc,1,4-quarter cumulative,0.591701760915632

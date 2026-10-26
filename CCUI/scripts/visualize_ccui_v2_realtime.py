@@ -135,11 +135,61 @@ def plot(v2, infl, cons, exp, exp_col, output_dir: Path = FIG_DIR) -> None:
     print(f"Plot saved to {path}")
     plt.close(fig)
 
+import re
+from visualize_realitime_vs_original import CONSUMPTION_FILE
+
+def _qdate(label):
+    s = str(label).strip()
+    m = re.search(r"(\d{4})\D*Q([1-4])", s, re.I)          # 2014-Q1, 2014Q1
+    if m:
+        return pd.Timestamp(int(m[1]), 3 * (int(m[2]) - 1) + 1, 1)
+    m = re.fullmatch(r"(\d{4})-(\d{2})(-\d{2})?", s)        # 2014-03 / 2014-01-01
+    if m:
+        return pd.Timestamp(int(m[1]), 3 * ((int(m[2]) - 1) // 3) + 1, 1)
+    return pd.NaT
+
+def load_consumption_robust(path=CONSUMPTION_FILE):
+    df = pd.read_csv(path, encoding="utf-8-sig", low_memory=False)
+    print("Columns:", list(df.columns))
+    print("REF_DATE sample:", df["REF_DATE"].unique()[:5])
+
+    def narrow(d, col, pred, label):
+        out = d[d[col].astype(str).map(pred)]
+        if out.empty:
+            print(f"[warn] filter '{label}' on {col} matched nothing; skipping. "
+                  f"Values: {d[col].astype(str).unique()[:8]}")
+            return d
+        return out
+
+    for col in df.columns:
+        if col in ("REF_DATE", "VALUE"):
+            continue
+        vals = df[col].astype(str)
+        if col == "GEO":
+            df = narrow(df, col, lambda v: "canada" in v.lower(), "Canada")
+        elif "price" in col.lower():
+            df = narrow(df, col, lambda v: "chained" in v.lower(), "chained")
+        elif "seasonal" in col.lower():
+            df = narrow(df, col, lambda v: "seasonally adjusted" in v.lower(), "SA")
+        elif vals.str.lower().str.startswith("household final consumption expenditure").any():
+            df = narrow(df, col, lambda v: v.strip().lower().startswith(
+                "household final consumption expenditure"), "HFCE")
+
+    s = pd.Series(pd.to_numeric(df["VALUE"], errors="coerce").values,
+                  index=df["REF_DATE"].map(_qdate))
+    s = s[s.index.notna()].dropna()
+    s = s[~s.index.duplicated()].sort_index()
+    print(f"Consumption rows kept: {len(s)}")
+    out = pd.DataFrame({"consumption": s})
+    out["growth_qoq_ann"] = ((out["consumption"] / out["consumption"].shift(1)) ** 4 - 1) * 100
+    out["growth_yoy"] = out["consumption"].pct_change(4) * 100
+    out.index.name = "date"
+    return out.reset_index()
 
 if __name__ == "__main__":
     v2 = load_v2()
     infl = load_inflation()
-    cons = load_consumption()
+    cons = load_consumption_robust()
     exp, exp_col = load_expectations()
 
     plot(v2, infl, cons, exp, exp_col)

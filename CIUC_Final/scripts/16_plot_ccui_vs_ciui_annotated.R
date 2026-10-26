@@ -61,7 +61,7 @@ events <- tribble(
 
 # 4. FIGURE ---------------------------------------------------------------------
 p <- ggplot(plot_df, aes(date, value, color = series)) +
-  annotate("rect", xmin = as.Date("2020-01-01"), xmax = as.Date("2020-10-01"),
+  annotate("rect", xmin = as.Date("2020-04-01"), xmax = as.Date("2022-07-01"),
            ymin = -1.5, ymax = 8.5, fill = col_shading, alpha = 0.85) +
   geom_hline(yintercept = 0, color = col_axis, linewidth = 1.15) +
   geom_vline(data = events, aes(xintercept = date),

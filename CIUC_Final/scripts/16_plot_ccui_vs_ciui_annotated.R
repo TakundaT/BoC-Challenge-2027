@@ -1,10 +1,28 @@
 # ==============================================================================
 # plot_ccui_vs_ciui.R: CCUI (real-time) vs CIUI with event annotations
 # Run from the repo root. Same deck palette/theme as plot_headline_vs_core.R
-# ==============================================================================
+# ============================================================================== 
 suppressPackageStartupMessages({
   library(tidyverse)
 })
+
+# 0. FONT/DEVICE STABILITY ------------------------------------------------------
+# VS Code / R pop-out can fall back to different sans fonts, which changes
+# apparent text weight and spacing. We lock a deterministic font from a list
+# of common Linux/Windows/macOS choices and prefer Cairo rendering on export.
+preferred_fonts <- c("DejaVu Sans", "Liberation Sans", "Arial", "Noto Sans", "sans")
+
+pick_font <- function(candidates = preferred_fonts) {
+  available <- tryCatch(system("fc-list : family", intern = TRUE), error = function(e) character())
+  if (length(available) == 0) return("sans")
+  for (f in candidates) {
+    if (any(grepl(f, available, ignore.case = TRUE, fixed = TRUE))) return(f)
+  }
+  "sans"
+}
+
+deck_font <- pick_font()
+message("[font] using: ", deck_font)
 
 # 1. DATA -----------------------------------------------------------------------
 # CCUI v2: real-time z-score (standardized only with information available at t)
@@ -50,7 +68,7 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
              color = col_muted, linetype = "dashed", linewidth = 0.6) +
   geom_text(data = events, aes(x = date, y = y, label = label, hjust = hjust),
             inherit.aes = FALSE, color = col_text, fontface = "bold",
-            size = 3.1, lineheight = 0.9) +
+            size = 3.1, lineheight = 0.9, family = deck_font) +
   geom_line(linewidth = 1.15, lineend = "round", linejoin = "round") +
   scale_color_manual(name = NULL,
                      values = c("CCUI (real-time)" = col_maroon,
@@ -64,7 +82,7 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
   labs(title    = "Consumer vs. Investment Uncertainty",
        subtitle = "Standardized units (z-scores); quarterly, 2014Q4-2026Q2",
        x = NULL, y = "Standard deviations") +
-  theme_minimal(base_family = "sans") +
+  theme_minimal(base_family = deck_font) +
   theme(
     plot.title         = element_text(size = 14.5, face = "bold", color = "#0B2545", hjust = 0, margin = margin(b = 2)),
     plot.subtitle      = element_text(size = 10, color = col_muted, hjust = 0, margin = margin(b = 16)),
@@ -87,5 +105,17 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
   )
 
 dir.create("plots", showWarnings = FALSE)
-ggsave("plots/CCUI_vs_CIUI_Annotated.png", p, width = 9, height = 4.8, dpi = 320)
+
+# Save with Cairo when available for consistent glyph rendering.
+# If Cairo is unavailable, fallback to default png device.
+use_cairo <- capabilities("cairo")
+if (isTRUE(use_cairo)) {
+  ggsave("plots/CCUI_vs_CIUI_Annotated.png", p, width = 9, height = 4.8,
+         dpi = 320, type = "cairo", bg = "white")
+} else {
+  message("[font] cairo unavailable; using default device")
+  ggsave("plots/CCUI_vs_CIUI_Annotated.png", p, width = 9, height = 4.8,
+         dpi = 320, bg = "white")
+}
+
 print(p)

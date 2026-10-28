@@ -14,6 +14,10 @@ We have built a quarterly Canadian Consumer Uncertainty Index (CCUI) spanning 20
 2. Compute weighted average: CCUI_raw = 0.50·HouseholdRisk_z + 0.50·EPU_z (both z-scored over the same full sample).
 3. Rescale to 0–100 using the sample min and max.
 
+## Business Uncertainty Index (CIUI)
+
+`CCUI/scripts/build_ciui.py` builds a comparable business-side index from the BOS and EPU. Its baseline business-risk subindex is `0.4·z(INVESTMACHEQUIPHIGHER + INVESTMACHEQUIPLOWER) − 0.4·z(BOS_INVESTMENT_MAGNITUDE) + 0.2·z(BELOW1 + ABOVE3)`, then CIUI is the 50/50 combination of z-scored business risk and log EPU, rescaled to 0–100. The optional `use_invest_machequip=True` variant substitutes `INVESTMACHEQUIP` for `BOS_INVESTMENT_MAGNITUDE` as the investment-optimism input.
+
 **Weight justification:** EPU draws on five sources (three US-owned), but it is given equal weight to the survey: the CCUI is a 50/50 CSCE + EPU combination, so it is correlated with plain EPU (r ≈ 0.87 in levels).
 
 ## Data Quality & Findings
@@ -56,6 +60,7 @@ We have built a quarterly Canadian Consumer Uncertainty Index (CCUI) spanning 20
 ## Deliverables
 
 - `CCUI/scripts/build_ccui.py`: Index construction
+- `CCUI/scripts/build_ciui.py`: BOS/EPU business uncertainty index construction
 - `CCUI/scripts/visualize_ccui.py`: Plot with inflation overlay
 - `CCUI/data/processed/ccui_index.csv`: Quarterly index values with component details
 - `CCUI/output/figures/ccui_index.png`: Visualization

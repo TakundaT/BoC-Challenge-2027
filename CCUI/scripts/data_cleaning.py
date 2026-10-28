@@ -10,6 +10,7 @@ def extract_aggregate_variables(df: pd.DataFrame) -> pd.DataFrame:
     - CES_C4A_LOSE_JOB_Y/P/S → lose_job_y/p/s
     - CES_C4A_FIND_JOB_Y/P/S → find_job_y/p/s
     - CES_C3_NEXT_12 / CES_C3_PAST_12 → wage_growth_next_12 / wage_growth_past_12
+    - BOS investment and inflation series are retained for the CIUI.
     """
     mapping = {
         'date': 'date',
@@ -22,6 +23,12 @@ def extract_aggregate_variables(df: pd.DataFrame) -> pd.DataFrame:
         'CES_C4A_FIND_JOB_S': 'find_job_s',
         'CES_C3_NEXT_12': 'wage_growth_next_12',
         'CES_C3_PAST_12': 'wage_growth_past_12',
+        'INVESTMACHEQUIPHIGHER': 'INVESTMACHEQUIPHIGHER',
+        'INVESTMACHEQUIPLOWER': 'INVESTMACHEQUIPLOWER',
+        'INVESTMACHEQUIP': 'INVESTMACHEQUIP',
+        'BOS_INVESTMENT_MAGNITUDE': 'BOS_INVESTMENT_MAGNITUDE',
+        'BELOW1': 'BELOW1',
+        'ABOVE3': 'ABOVE3',
     }
     
     # Keep only columns that exist

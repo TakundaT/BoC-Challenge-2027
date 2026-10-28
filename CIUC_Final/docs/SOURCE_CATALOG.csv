@@ -1,0 +1,8 @@
+name,series_id,source_url,frequency,role,status,first,last
+Canadian Economic Policy Uncertainty,CANEPUINDXM,https://fred.stlouisfed.org/series/CANEPUINDXM,monthly,Core input,Reviewed workbook extract; fresh download staged,1985-01,2026-09 raw; 2026-09 quarantined
+World Uncertainty Index for Canada,WUICAN,https://fred.stlouisfed.org/series/WUICAN,quarterly,Experimental candidate,Unreviewed FRED table snapshot included; refresh supported,2004Q1 packaged,2026Q2 packaged
+S&P/TSX 60 Canadian VIXI,VIXI,https://www.spglobal.com/spdji/en/indices/indicators/sp-tsx-60-vix-index/,daily,Proposed core input,Historical dataset/license missing,2017 early published history,unknown
+BLP firm subjective sales uncertainty SD,BLP_aggregate_SD,https://www.bankofcanada.ca/2025/11/staff-discussion-paper-2025-15/,monthly/quarterly research,Proposed extended input,Aggregate historical uncertainty series not public,2021 survey start,unknown
+Bank of Canada BOS,BOS_INV,https://www.bankofcanada.ca/valet/docs,quarterly,External outcome/validation,Reviewed workbook and optional API stage,workbook history,workbook vintage
+StatsCan real tangible business investment,real_business_nr_tangible,https://www150.statcan.gc.ca/,quarterly,Outcome/validation,Reviewed workbook,1961Q1 workbook,2026Q2 workbook
+US VIX,US_VIX,https://fred.stlouisfed.org/series/VIXCLS,daily,External comparison only,Reviewed workbook; NOT Canadian VIXI,1990,2026 workbook

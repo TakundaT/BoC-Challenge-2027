@@ -1,0 +1,4 @@
+"source","fresh_available","overlap_count","revised_rows","new_rows","first_new_period","last_new_period","action"
+"EPU",TRUE,501,0,0,,,"STAGED ONLY. Review release calendar, revisions and license before approval."
+"BOS",FALSE,,,,,,"No download staged; frozen snapshot used"
+"WUI",TRUE,90,0,208,"1952Q2","2026Q3","STAGED ONLY. Review release calendar, revisions and license before approval."

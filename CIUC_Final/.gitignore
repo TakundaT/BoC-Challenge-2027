@@ -1,0 +1,19 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.DS_Store
+data/incoming/*
+!data/incoming/.gitkeep
+# Commit reviewed source snapshots only after rights/provenance check.
+# Commit selected generated outputs for team inspection, not raw temporary downloads.
+data/processed/*
+!data/processed/.gitkeep
+!data/processed/CIUI_FOR_TEAM.csv
+!data/processed/ciui_research_series.csv
+output/figures/*
+!output/figures/.gitkeep
+!output/figures/*.png
+output/tables/*
+!output/tables/.gitkeep
+!output/tables/*.csv

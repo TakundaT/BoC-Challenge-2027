@@ -1,0 +1,15 @@
+"check","status","detail","critical"
+"Quarter continuity","PASS","91 quarter rows",TRUE
+"Complete calibration","PASS","2004Q1-2019Q4 must contain 64 complete quarters.",TRUE
+"Accepted component completeness","PASS","90 complete composite rows",TRUE
+"Weighted composite arithmetic","PASS","50% EPU + 50% WUI = raw composite",TRUE
+"Index display conversion","PASS","Fixed logistics transformation 100*plogis(z/1.5)",TRUE
+"Range and finite scores","PASS","Every usable score must fall strictly inside (0,100).",TRUE
+"No silent source substitution","PASS","Canadian VIXI must never be replaced by US VIX.",TRUE
+"No fabricated full CIUI","PASS","Official core/extended series remain gated by approved data.",FALSE
+"Quarantined monthly EPU excluded","PASS","2026Q3",TRUE
+"WUI provenance","REVIEW","FRED_SNAPSHOT_FROZEN_WITH_NEW_UNREVIEWED_QUARTERS",FALSE
+"Latest accepted quarter","INFO","2026Q2",FALSE
+"CCUI comparison","PASS","CCUI team snapshot aligned on quarter; scales not identical.",FALSE
+"Required figures generated","PASS","8 core figures",TRUE
+"Current-vintage forecast caution","INFO","Forecast diagnostics are pseudo-out-of-sample and NOT real-time.",FALSE

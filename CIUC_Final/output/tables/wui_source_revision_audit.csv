@@ -1,0 +1,2 @@
+"comparison","overlap_quarters","material_revision_count","max_absolute_difference","tolerance","action"
+"FRED new vs bundled 2026-07-31 snapshot",90,0,0,0.001,"USE FROZEN HISTORY; append only new complete quarters"

@@ -31,6 +31,22 @@ def load_data(file_name: str = "CES_DEMOGRAPHICS.csv") -> pd.DataFrame:
         df = pd.read_csv(file_path, skiprows=header_index, on_bad_lines="skip")
         if "date" in df.columns:
             df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    elif "Business_Outlook" in file_name:
+        with open(file_path, encoding="utf-8-sig", errors="replace") as f:
+            lines = f.readlines()
+
+        header_index = None
+        for i, line in enumerate(lines):
+            if '"date"' in line.lower() and "INVESTMACHEQUIPHIGHER" in line:
+                header_index = i
+                break
+
+        if header_index is None:
+            raise ValueError(f"Could not find BOS data header in {file_path}")
+
+        df = pd.read_csv(file_path, skiprows=header_index, on_bad_lines="skip")
+        if "date" in df.columns:
+            df["date"] = pd.PeriodIndex(df["date"], freq="Q").to_timestamp()
     else:
         df = pd.read_csv(file_path, parse_dates=["date"])
 

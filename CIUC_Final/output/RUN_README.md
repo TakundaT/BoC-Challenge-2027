@@ -1,11 +1,11 @@
 # Canadian Investment Uncertainty Index - Run Report
 
-**Generated:** 2026-10-18 20:06 EDT
+**Generated:** 2026-10-31 22:36 EDT
 **R environment:** R version 4.6.1 (2026-06-24)
-**Latest complete index quarter:** 2026Q2
-**Observed index score:** 98.77 / 100
-**Standardized index for regressions:** 6.5799 reference SD
-**Change since prior complete quarter:** 0.88 score points
+**Latest complete index quarter:** 2026Q3
+**Observed index score:** 99.19 / 100
+**Standardized index for regressions:** 7.2086 reference SD
+**Change since prior complete quarter:** 0.42 score points
 **Historical interpretation:** Very elevated (above +2 reference SD)
 
 > Model specification: equal-weight Canadian Economic Policy Uncertainty
@@ -24,24 +24,23 @@ The separate `ciui_z` is the preferred regression input, not the 0-100 display s
 
 ## 2. The latest quarter: every calculation step
 
-1. Take three valid monthly Canadian EPU readings and average: **748.88655**. Months observed: 3.
-2. Take `ln(EPU quarter mean)`: **6.61859**.
-3. Standardize log EPU on 2004Q1-2019Q4: **2.70417**.
-4. Take quarterly Canada WUI: **1.902009**.
-5. Transform `ln(1+WUI)`: **1.06540**.
-6. Standardize the log WUI on 2004Q1-2019Q4: **8.10032**.
-7. EPU contribution = 0.5 x z(EPU) = **1.35208**; WUI contribution = 0.5 x z(WUI) = **4.05016**.
-8. Raw composite = sum of contributions = **5.40224**.
-9. Divide by fixed baseline composite SD (0.821026) = **6.57987** reference SD.
-10. Display score = `100/(1 + exp(-CIUI_z / 1.5))` = **98.771** / 100.
-11. Exact point attribution from 50 (two-input Shapley): EPU **13.677** points; WUI **35.094** points. These sum with 50 to the final score.
+1. Take three valid monthly Canadian EPU readings and average: **781.69334**. Months observed: 3.
+2. Take `ln(EPU quarter mean)`: **6.66146**.
+3. Standardize log EPU on 2004Q1-2019Q4: **2.77631**.
+4. Take quarterly Canada WUI: **2.236303**.
+5. Transform `ln(1+WUI)`: **1.17443**.
+6. Standardize the log WUI on 2004Q1-2019Q4: **9.06061**.
+7. EPU contribution = 0.5 x z(EPU) = **1.38816**; WUI contribution = 0.5 x z(WUI) = **4.53031**.
+8. Raw composite = sum of contributions = **5.91846**.
+9. Divide by fixed baseline composite SD (0.821026) = **7.20862** reference SD.
+10. Display score = `100/(1 + exp(-CIUI_z / 1.5))` = **99.188** / 100.
+11. Exact point attribution from 50 (two-input Shapley): EPU **13.592** points; WUI **35.597** points. These sum with 50 to the final score.
 12. Historical rank versus the 64 baseline quarters: **100.0** percentile (empirical rank, NOT probability).
 
 ## 3. Recent observations (reported input levels and transformed values)
 
 | Quarter | EPU | WUI | EPU_z | WUI_z | CIUI_z | CIUI_0_100 |
 |---|---|---|---|---|---|---|
-| 2024Q3 | 255.908 | 0.199 | 0.897 | 0.313 | 0.737 | 62.042 |
 | 2024Q4 | 435.518 | 0.276 | 1.792 | 0.864 | 1.617 | 74.616 |
 | 2025Q1 | 1273.911 | 0.679 | 3.598 | 3.280 | 4.189 | 94.228 |
 | 2025Q2 | 1220.175 | 0.916 | 3.526 | 4.444 | 4.854 | 96.216 |
@@ -49,6 +48,7 @@ The separate `ciui_z` is the preferred regression input, not the 0-100 display s
 | 2025Q4 | 841.972 | 1.383 | 2.901 | 6.365 | 5.643 | 97.729 |
 | 2026Q1 | 876.875 | 1.415 | 2.970 | 6.481 | 5.755 | 97.889 |
 | 2026Q2 | 748.887 | 1.902 | 2.704 | 8.100 | 6.580 | 98.771 |
+| 2026Q3 | 781.693 | 2.236 | 2.776 | 9.061 | 7.209 | 99.188 |
 
 ## 4. Source frequency, changes and uses
 
@@ -137,7 +137,7 @@ only for comparing trends; it does NOT redefine the published CIUI or CCUI.
 ## 9. Audit and reproducibility
 
 Workbook reproduction checks passed: 11/11.
-Accepted index observations: 90.
+Accepted index observations: 91.
 WUI source status: `FRED_SNAPSHOT_FROZEN_WITH_NEW_UNREVIEWED_QUARTERS`.
 Source hashes: `output/tables/source_snapshot_hashes.csv`.
 Release checks: `output/tables/ciui_release_checks.csv`.

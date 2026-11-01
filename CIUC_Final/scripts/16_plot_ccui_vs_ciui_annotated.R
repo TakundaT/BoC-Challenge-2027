@@ -16,7 +16,7 @@ pick_font <- function(candidates = preferred_fonts) {
   available <- tryCatch(system("fc-list : family", intern = TRUE), error = function(e) character())
   if (length(available) == 0) return("sans")
   for (f in candidates) {
-    if (any(grepl(f, available, ignore.case = TRUE, fixed = TRUE))) return(f)
+    if (any(grepl(f, available, fixed = TRUE))) return(f)
   }
   "sans"
 }
@@ -55,24 +55,28 @@ col_text    <- "#1B365D"
 col_muted   <- "#64748B"
 
 # 3. EVENTS (adjust dates/labels as needed) -------------------------------------
+# hjust is 0 (text starts right of the line) or 1 (text ends left of the line);
+# integer values keep multi-line labels flush with each other.
 events <- tribble(
   ~date,         ~label,                              ~hjust, ~y,
-  "2020-04-01",  "COVID-19",                           0.5,   7.9,
-  "2022-01-01",  "Start of\ntightening cycle",         1.08,  7.2,
-  "2022-04-01",  "Inflation\nsurge",                  -0.08,  7.9,
-  "2025-01-01",  "Trade/tariff\nuncertainty episode",  1.05,  7.9
-) %>% mutate(date = q_end(date))
+  "2020-04-01",  "COVID-19",                           0,     7.9,
+  "2022-01-01",  "Start of\ntightening\ncycle",         1,     6.0,
+  "2022-04-01",  "Inflation\nsurge",                   0,     7.7,
+  "2025-01-01",  "Trade/tariff\nuncertainty episode",  1,     6.4
+) %>%
+  mutate(date = q_end(date),
+         x = date + if_else(hjust == 0, 25, -25))
 
 # 4. FIGURE ---------------------------------------------------------------------
 p <- ggplot(plot_df, aes(date, value, color = series)) +
-  annotate("rect", xmin = as.Date("2020-04-01"), xmax = q_end("2022-04-01"),
+  annotate("rect", xmin = q_end("2020-04-01"), xmax = q_end("2022-04-01"),
            ymin = -1.5, ymax = 8.5, fill = col_shading, alpha = 0.85) +
   geom_hline(yintercept = 0, color = col_axis, linewidth = 1.15) +
   geom_vline(data = events, aes(xintercept = date),
              color = col_muted, linetype = "dashed", linewidth = 0.6) +
-  geom_text(data = events, aes(x = date, y = y, label = label, hjust = hjust),
+  geom_text(data = events, aes(x = x, y = y, label = label, hjust = hjust),
             inherit.aes = FALSE, color = col_text, fontface = "bold",
-            size = 3.1, lineheight = 0.9, family = deck_font) +
+            size = 4.6, lineheight = 0.9, family = deck_font) +
   geom_line(linewidth = 1.15, lineend = "round", linejoin = "round") +
   scale_color_manual(name = NULL,
                      values = c("CCUI (real-time)" = col_maroon,
@@ -84,15 +88,15 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
                breaks = seq(as.Date("2015-01-01"), as.Date("2026-01-01"), by = "1 year"),
                date_labels = "%Y", expand = c(0, 0)) +
   labs(title    = "Consumer vs. Investment Uncertainty",
-       subtitle = "Standardized units (z-scores); quarterly, 2014Q4-2026Q2",
+       subtitle = "Standardized units (z-scores); quarterly, 2014Q4-2026Q3",
        x = NULL, y = "Standard deviations") +
   theme_minimal(base_family = deck_font) +
   theme(
-    plot.title         = element_text(size = 14.5, face = "bold", color = "#0B2545", hjust = 0, margin = margin(b = 2)),
-    plot.subtitle      = element_text(size = 10, color = col_muted, hjust = 0, margin = margin(b = 16)),
-    axis.title.y       = element_text(size = 9.5, face = "bold", color = col_text, margin = margin(r = 8)),
-    axis.text.y        = element_text(size = 9.5, face = "bold", color = col_text),
-    axis.text.x        = element_text(size = 9, face = "bold", color = col_text, margin = margin(t = 6)),
+    plot.title         = element_text(size = 22, face = "bold", color = "#0B2545", hjust = 0, margin = margin(b = 2)),
+    plot.subtitle      = element_text(size = 13, color = col_muted, hjust = 0, margin = margin(b = 16)),
+    axis.title.y       = element_text(size = 13, face = "bold", color = col_text, margin = margin(r = 8)),
+    axis.text.y        = element_text(size = 13, face = "bold", color = col_text),
+    axis.text.x        = element_text(size = 13, face = "bold", color = col_text, margin = margin(t = 6)),
     axis.line.x        = element_line(color = col_axis, linewidth = 1.15),
     axis.line.y        = element_line(color = col_axis, linewidth = 1.15),
     axis.ticks         = element_line(color = col_axis, linewidth = 1.05),
@@ -100,7 +104,7 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
     panel.grid         = element_blank(),
     legend.position    = "bottom",
     legend.direction   = "horizontal",
-    legend.text        = element_text(size = 9.5, face = "bold", color = col_text),
+    legend.text        = element_text(size = 13, face = "bold", color = col_text),
     legend.key.width   = unit(24, "pt"),
     legend.margin      = margin(t = 6, b = 2),
     plot.margin        = margin(t = 16, r = 24, b = 12, l = 16),
@@ -109,17 +113,30 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
   )
 
 dir.create("plots", showWarnings = FALSE)
+output_file <- "plots/CCUI_vs_CIUI_Annotated.png"
 
 # Save with Cairo when available for consistent glyph rendering.
 # If Cairo is unavailable, fallback to default png device.
 use_cairo <- capabilities("cairo")
 if (isTRUE(use_cairo)) {
-  ggsave("plots/CCUI_vs_CIUI_Annotated.png", p, width = 9, height = 4.8,
-         dpi = 320, type = "cairo", bg = "white")
+  ggsave(output_file, p, width = 12, height = 6.5,
+         dpi = 320, device = grDevices::png, type = "cairo", bg = "white")
 } else {
   message("[font] cairo unavailable; using default device")
-  ggsave("plots/CCUI_vs_CIUI_Annotated.png", p, width = 9, height = 4.8,
+  ggsave(output_file, p, width = 12, height = 6.5,
          dpi = 320, bg = "white")
 }
 
-print(p)
+message("[plot] saved: ", output_file)
+
+# Show a resizable window (X11) when running via Rscript; close it to end the script.
+# Skip with: Rscript <script> --no-show
+show_plot <- !("--no-show" %in% commandArgs(trailingOnly = TRUE))
+if (interactive()) {
+  print(p)
+} else if (show_plot && nzchar(Sys.getenv("DISPLAY")) && isTRUE(capabilities("X11"))) {
+  grDevices::x11(width = 12, height = 6.5, type = "cairo")
+  print(p)
+  message("[plot] window open - resize it, then close it to finish.")
+  while (!is.null(grDevices::dev.list())) Sys.sleep(0.25)
+}

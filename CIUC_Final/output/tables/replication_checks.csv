@@ -1,9 +1,9 @@
 "check","observations","max_abs_error","passes"
-"workbook_epu_mean",90,1.13686837721616e-13,TRUE
-"workbook_epu_only_z",90,2.99760216648792e-15,TRUE
+"workbook_epu_mean",91,1.13686837721616e-13,TRUE
+"workbook_epu_only_z",91,2.99760216648792e-15,TRUE
 "workbook_us_vix_mean",91,1.4210854715202e-14,TRUE
-"workbook_external_equal",90,1.33226762955019e-15,TRUE
-"workbook_external_epu75",90,1.99840144432528e-15,TRUE
+"workbook_external_equal",91,1.33226762955019e-15,TRUE
+"workbook_external_epu75",91,1.99840144432528e-15,TRUE
 "workbook_real_business_nr_tangible",90,0,TRUE
 "workbook_real_business_nr_tangible_qoq_log_pct",90,1.55875312657372e-13,TRUE
 "epu_mu",64,8.88178419700125e-16,TRUE

@@ -1,0 +1,16 @@
+indicator,target,lead_quarters,corr
+ccui,inflation,0,0.083553149058754
+ccui,inflation,1,0.09180944289789035
+ccui,inflation,2,0.10636703544749426
+ccui,inflation,3,0.1701314220439634
+ccui,inflation,4,0.26674211862987623
+household_risk_z,inflation,0,0.21007029134781924
+household_risk_z,inflation,1,0.21313396134201773
+household_risk_z,inflation,2,0.1898701731935784
+household_risk_z,inflation,3,0.2550034052030386
+household_risk_z,inflation,4,0.33447521254311635
+epu_z,inflation,0,-0.06305918329960607
+epu_z,inflation,1,-0.05103741910304377
+epu_z,inflation,2,-0.006767927897323598
+epu_z,inflation,3,0.033723435351329135
+epu_z,inflation,4,0.10829706458671409

@@ -1,0 +1,6 @@
+comparison,n,pearson_r,spearman_r
+CIUI v2 vs CCUI v2 (both contain EPU),42,0.7588142306953483,0.8363179645085486
+"business risk vs household risk (survey parts only, no shared EPU)",42,0.6278521335948797,0.6995381249493559
+"EPU z: CIUI v2 vs CCUI v2 (should be ~1; same EPU, different baselines)",42,1.0,1.0
+CIUI v2 vs CIUI v1 (both contain EPU),42,0.320396925737051,0.207033465683494
+business risk vs CIUI v1 (no shared EPU in business risk),42,-0.1333308385428442,-0.2232396078113605

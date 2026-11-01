@@ -6,7 +6,8 @@ the CIUI v2 built by CCUI/scripts/build_ciui.py instead of the R pipeline's CIUI
 
 Input:
   output/risk_scenarios/ccui_v2_realtime_series.csv   (CCUI real-time z-score)
-  CCUI/data/processed/ciui_realtime_fixedbase.csv     (CIUI v2, from build_ciui_realtime.py)
+  CCUI/data/processed/ciui_realtime_disagreement.csv  (CIUI v2, from build_ciui_realtime_disagreement.py;
+                                                       pass --tail-share to use ciui_realtime_fixedbase.csv)
 
 Output:
   CCUI/output/figures/ccui_vs_ciui_v2_annotated.png
@@ -35,8 +36,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from visualize_ccui import _qend  # noqa: E402
 
 CCUI_FILE = Path("output/risk_scenarios/ccui_v2_realtime_series.csv")
-CIUI_FILE = Path("CCUI/data/processed/ciui_realtime_fixedbase.csv")
-OUT_FILE = Path("CCUI/output/figures/ccui_vs_ciui_v2_annotated.png")
+if "--tail-share" in sys.argv:
+    # Original inflation input (BELOW1 + ABOVE3), from build_ciui_realtime.py
+    CIUI_FILE = Path("CCUI/data/processed/ciui_realtime_fixedbase.csv")
+    OUT_FILE = Path("CCUI/output/figures/ccui_vs_ciui_v2_annotated_tailshare.png")
+else:
+    CIUI_FILE = Path("CCUI/data/processed/ciui_realtime_disagreement.csv")
+    OUT_FILE = Path("CCUI/output/figures/ccui_vs_ciui_v2_annotated.png")
 
 COL_CCUI = "#851930"
 COL_CIUI = "#DE7516"

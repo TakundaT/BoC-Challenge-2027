@@ -19,6 +19,16 @@ import numpy as np
 import pandas as pd
 import csv
 
+plt.rcParams.update({
+    "font.size": 14,
+    "axes.titlesize": 18,
+    "axes.labelsize": 15,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 13,
+    "figure.titlesize": 20,
+})
+
 PROCESSED_DIR = Path("CCUI/data/processed")
 RAW_DIR = Path("CCUI/data/raw")
 FIG_DIR = Path("CCUI/output/figures")
@@ -164,9 +174,9 @@ def plot_realtime_vs_original(ccui: pd.DataFrame, cons: pd.DataFrame, output_dir
     ax1.plot(comp["date"], comp["Real-time, fixed base (z)"], lw=2, ls="-.", color="#2ca02c", label="Real-time, fixed base (2014Q4-2019Q4)")
     ax1.axhline(0, color="black", lw=0.8)
     shade_covid(ax1)
-    ax1.set_ylabel("Standardized units", fontsize=11, fontweight="bold")
-    ax1.set_title("CCUI: original vs real-time versions", fontsize=13, fontweight="bold")
-    ax1.legend(loc="upper left", fontsize=9)
+    ax1.set_ylabel("Standardized units", fontsize=15, fontweight="bold")
+    ax1.set_title("CCUI: original vs real-time versions", fontsize=18, fontweight="bold")
+    ax1.legend(loc="upper left", fontsize=13)
     ax1.grid(True, alpha=0.3)
 
     # Panel 2: gap between original and real-time (the look-ahead / revision effect)
@@ -176,9 +186,9 @@ def plot_realtime_vs_original(ccui: pd.DataFrame, cons: pd.DataFrame, output_dir
     ax2.plot(comp["date"], gap_fix, lw=1.8, color="#2ca02c", label="Original - fixed base")
     ax2.axhline(0, color="black", lw=0.8)
     shade_covid(ax2)
-    ax2.set_ylabel("Difference (z units)", fontsize=11, fontweight="bold")
-    ax2.set_title("Gap between original and real-time CCUI", fontsize=13, fontweight="bold")
-    ax2.legend(loc="upper left", fontsize=9)
+    ax2.set_ylabel("Difference (z units)", fontsize=15, fontweight="bold")
+    ax2.set_title("Gap between original and real-time CCUI", fontsize=18, fontweight="bold")
+    ax2.legend(loc="upper left", fontsize=13)
     ax2.grid(True, alpha=0.3)
 
     # Panel 3: consumption growth with the real-time CCUI on a second axis
@@ -187,20 +197,20 @@ def plot_realtime_vs_original(ccui: pd.DataFrame, cons: pd.DataFrame, output_dir
     ax3.plot(df["date"], df["growth_yoy"], lw=2, color="#08519c", label="Real consumption growth, y/y (%)")
     ax3.axhline(0, color="black", lw=0.8)
     shade_covid(ax3)
-    ax3.set_ylabel("Growth (%)", fontsize=11, fontweight="bold")
+    ax3.set_ylabel("Growth (%)", fontsize=15, fontweight="bold")
     ax3.grid(True, alpha=0.3)
 
     ax3b = ax3.twinx()
     ax3b.plot(df["date"], df["ccui_expanding"], lw=2.2, color="#d62728", label="CCUI, real-time expanding (rhs)")
-    ax3b.set_ylabel("CCUI (100 = baseline mean)", fontsize=11, fontweight="bold", color="#d62728")
+    ax3b.set_ylabel("CCUI (100 = baseline mean)", fontsize=15, fontweight="bold", color="#d62728")
     ax3b.tick_params(axis="y", labelcolor="#d62728")
     ax3b.grid(False)
 
     h1, l1 = ax3.get_legend_handles_labels()
     h2, l2 = ax3b.get_legend_handles_labels()
-    ax3.legend(h1 + h2, l1 + l2, loc="lower left", fontsize=9)
-    ax3.set_title("Real-time CCUI and household consumption growth", fontsize=13, fontweight="bold")
-    ax3.set_xlabel("Date", fontsize=11, fontweight="bold")
+    ax3.legend(h1 + h2, l1 + l2, loc="lower left", fontsize=13)
+    ax3.set_title("Real-time CCUI and household consumption growth", fontsize=18, fontweight="bold")
+    ax3.set_xlabel("Date", fontsize=15, fontweight="bold")
     ax3.xaxis.set_major_locator(mdates.YearLocator(2))
     ax3.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     plt.setp(ax3.xaxis.get_majorticklabels(), rotation=45)

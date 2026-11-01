@@ -9,7 +9,7 @@ PROCESSED_DIR = Path("CCUI/data/processed")
 EPU_FILE = RAW_DIR / "epu_index.csv"
 BOS_FILE = (
     Path(__file__).resolve().parents[2]
-    / "CIUC_Final/data/raw/Business_Outlook_Survey-ed-2026-07-01.csv"
+    / "CCUI/data/raw/Business_Outlook_Survey-ed-2026-07-01.csv"
 )
 
 INVESTMENT_DISAGREEMENT_COLS = [

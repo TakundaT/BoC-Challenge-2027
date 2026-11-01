@@ -1,6 +1,6 @@
 # CCUI v2 real-time fixed-baseline series
 
-Generated: 2026-10-28 17:21:55 UTC
+Generated: 2026-11-01 17:12:57 UTC
 
 ## Construction
 

@@ -1,5 +1,4 @@
 import csv
-import re
 from pathlib import Path
 
 import matplotlib.dates as mdates
@@ -11,7 +10,7 @@ RAW_DIR = Path("CCUI/data/raw")
 FIG_DIR = Path("CCUI/output/figures")
 TABLE_DIR = Path("CCUI/output/tables")
 
-CONSUMPTION_FILE = RAW_DIR / "Householdconsumption.csv"
+CONSUMPTION_FILE = RAW_DIR / "HouseholdConsumptionStatsCan.csv"
 CONSUMPTION_LABEL = "Household final consumption expenditure"
 
 # COVID window, 2020 Q2 to 2022 Q2, as quarter-start dates (the data's native labels)
@@ -110,30 +109,24 @@ def load_inflation(path: str = "CCUI/data/raw/CPIStatsCan.csv") -> pd.DataFrame:
 def load_consumption(path: Path = CONSUMPTION_FILE) -> pd.DataFrame:
     """
     Load StatCan table 36-10-0124-01 (real household consumption, 2017 constant $,
-    seasonally adjusted at quarterly rates, wide format).
+    seasonally adjusted at quarterly rates) from the long full-table CSV.
 
     Returns quarter-start dates with the level, q/q % growth and y/y % growth.
     """
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        rows = list(csv.reader(f))
+    raw = pd.read_csv(path, encoding="utf-8-sig", dtype=str, low_memory=False)
+    df = raw[
+        (raw["GEO"] == "Canada")
+        & (raw["Estimates"].str.strip() == CONSUMPTION_LABEL)
+        & (raw["Prices"] == "2017 constant prices")
+        & (raw["Seasonal adjustment"] == "Seasonally adjusted at quarterly rates")
+    ]
+    if df.empty:
+        raise ValueError("Could not find the household consumption series in " + str(path))
 
-    header = next((r for r in rows if r and r[0].strip() == "Estimates"), None)
-    row = next((r for r in rows if r and r[0].strip() == CONSUMPTION_LABEL), None)
-    if header is None or row is None:
-        raise ValueError("Could not find the 'Estimates' header or the household consumption row")
-
-    def parse_q(label: str):
-        m = re.search(r"Q([1-4])\s*(\d{4})", label)
-        if not m:
-            return pd.NaT
-        return pd.Timestamp(year=int(m.group(2)), month=3 * (int(m.group(1)) - 1) + 1, day=1)
-
-    dates = [parse_q(h) for h in header[1:]]
-    values = pd.to_numeric(pd.Series([v.replace(",", "") for v in row[1:]]), errors="coerce")
-    n = min(len(dates), len(values))
-
-    s = pd.Series(values.values[:n], index=pd.DatetimeIndex(dates[:n])).dropna()
-    s = s[s.index.notna()].sort_index()
+    s = pd.Series(
+        pd.to_numeric(df["VALUE"], errors="coerce").values,
+        index=pd.to_datetime(df["REF_DATE"], format="%Y-%m"),
+    ).dropna().sort_index()
 
     return pd.DataFrame({
         "date": s.index,

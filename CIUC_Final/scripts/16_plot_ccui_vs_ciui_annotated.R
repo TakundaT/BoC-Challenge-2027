@@ -68,7 +68,7 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
              color = col_muted, linetype = "dashed", linewidth = 0.6) +
   geom_text(data = events, aes(x = date, y = y, label = label, hjust = hjust),
             inherit.aes = FALSE, color = col_text, fontface = "bold",
-            size = 3.1, lineheight = 0.9, family = deck_font) +
+            size = 4.5, lineheight = 0.9, family = deck_font) +
   geom_line(linewidth = 1.15, lineend = "round", linejoin = "round") +
   scale_color_manual(name = NULL,
                      values = c("CCUI (real-time)" = col_maroon,
@@ -82,13 +82,13 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
   labs(title    = "Consumer vs. Investment Uncertainty",
        subtitle = "Standardized units (z-scores); quarterly, 2014Q4-2026Q2",
        x = NULL, y = "Standard deviations") +
-  theme_minimal(base_family = deck_font) +
+  theme_minimal(base_size = 16, base_family = deck_font) +
   theme(
-    plot.title         = element_text(size = 14.5, face = "bold", color = "#0B2545", hjust = 0, margin = margin(b = 2)),
-    plot.subtitle      = element_text(size = 10, color = col_muted, hjust = 0, margin = margin(b = 16)),
-    axis.title.y       = element_text(size = 9.5, face = "bold", color = col_text, margin = margin(r = 8)),
-    axis.text.y        = element_text(size = 9.5, face = "bold", color = col_text),
-    axis.text.x        = element_text(size = 9, face = "bold", color = col_text, margin = margin(t = 6)),
+    plot.title         = element_text(size = 22, face = "bold", color = "#0B2545", hjust = 0, margin = margin(b = 4)),
+    plot.subtitle      = element_text(size = 15, color = col_muted, hjust = 0, margin = margin(b = 16)),
+    axis.title.y       = element_text(size = 14, face = "bold", color = col_text, margin = margin(r = 8)),
+    axis.text.y        = element_text(size = 13, face = "bold", color = col_text),
+    axis.text.x        = element_text(size = 13, face = "bold", color = col_text, margin = margin(t = 6)),
     axis.line.x        = element_line(color = col_axis, linewidth = 1.15),
     axis.line.y        = element_line(color = col_axis, linewidth = 1.15),
     axis.ticks         = element_line(color = col_axis, linewidth = 1.05),
@@ -96,7 +96,7 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
     panel.grid         = element_blank(),
     legend.position    = "bottom",
     legend.direction   = "horizontal",
-    legend.text        = element_text(size = 9.5, face = "bold", color = col_text),
+    legend.text        = element_text(size = 14, face = "bold", color = col_text),
     legend.key.width   = unit(24, "pt"),
     legend.margin      = margin(t = 6, b = 2),
     plot.margin        = margin(t = 16, r = 24, b = 12, l = 16),

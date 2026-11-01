@@ -22,6 +22,16 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
+plt.rcParams.update({
+    "font.size": 14,
+    "axes.titlesize": 18,
+    "axes.labelsize": 15,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 13,
+    "figure.titlesize": 20,
+})
+
 try:
     from visualize_realtime_vs_original import COVID, load_consumption
 except ModuleNotFoundError:   # your current filename has the "realitime" spelling
@@ -190,7 +200,7 @@ def plot_forecasts(fc: dict, h: int, tag: str) -> None:
     ax.set_title(f"{h}-quarter-ahead forecasts of real consumption growth ({tag})")
     ax.set_ylabel("q/q annualized growth (%)")
     ax.set_xlabel("Target quarter")
-    ax.legend()
+    ax.legend(fontsize=13)
     ax.grid(True, alpha=0.3)
     plt.tight_layout()
     FIG_DIR.mkdir(parents=True, exist_ok=True)

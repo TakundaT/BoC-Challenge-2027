@@ -20,6 +20,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+plt.rcParams.update({
+    "font.size": 14,
+    "axes.titlesize": 18,
+    "axes.labelsize": 15,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 13,
+    "figure.titlesize": 20,
+})
+
 try:
     from build_ccui import CCUI_Z_COLS, build_ccui, load_epu, load_trends
 except ImportError:
@@ -145,7 +155,7 @@ def plot_breaks(ccui, breakpoints, roll, output_path: Path) -> None:
         ax1.axvline(bp, color="red", ls=":", lw=1.5, label="Breakpoint" if i == 0 else None)
     ax1.set_ylabel("CCUI (raw, standardized units)")
     ax1.set_title("CCUI with Bai-Perron breakpoints (dashed = regime mean)")
-    ax1.legend(loc="upper left")
+    ax1.legend(loc="upper left", fontsize=13)
 
     for col in [c for c in roll.columns if c != "date"]:
         ax2.plot(roll["date"], roll[col], lw=2, label=col)
@@ -155,7 +165,7 @@ def plot_breaks(ccui, breakpoints, roll, output_path: Path) -> None:
     ax2.set_ylim(-1.05, 1.05)
     ax2.set_ylabel(f"Rolling {ROLL_WINDOW}-quarter correlation")
     ax2.set_title("Rolling correlations between CCUI components")
-    ax2.legend(loc="lower left")
+    ax2.legend(loc="lower left", fontsize=13)
     ax2.xaxis.set_major_locator(mdates.YearLocator())
     ax2.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
 

@@ -56,7 +56,7 @@ def make_scatter(df: pd.DataFrame, y_col: str, y_label: str, title: str) -> None
         s=80,
         marker="X",
         color="gray",
-        label="COVID (2020Q1-Q3)",
+        label="COVID (2020Q2-2022Q2)",
     )
 
     # Fit lines (all + ex-COVID)

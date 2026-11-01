@@ -14,7 +14,8 @@ TABLE_DIR = Path("CCUI/output/tables")
 CONSUMPTION_FILE = RAW_DIR / "Householdconsumption.csv"
 CONSUMPTION_LABEL = "Household final consumption expenditure"
 
-COVID = (pd.Timestamp("2020-01-01"), pd.Timestamp("2020-07-01"))
+# COVID window, 2020 Q2 to 2022 Q2, as quarter-start dates (the data's native labels)
+COVID = (pd.Timestamp("2020-04-01"), pd.Timestamp("2022-04-01"))
 
 # Weights used in build_ccui.HOUSEHOLD_RISK_WEIGHTS (kept in sync for the contribution plot)
 RISK_WEIGHTS = {"lose_job_z": 0.4, "find_job_z": -0.4, "infl_uncertainty_z": 0.2}
@@ -38,8 +39,20 @@ def _finish(fig, output_dir: str | None, filename: str) -> None:
         plt.show()
 
 
+def _qend(df: pd.DataFrame) -> pd.DataFrame:
+    """Copy with quarter-start dates relabelled to quarter-end, for plotting only."""
+    out = df.copy()
+    out["date"] = pd.to_datetime(out["date"]) + pd.offsets.QuarterEnd(0)
+    return out
+
+
+def covid_span() -> tuple[pd.Timestamp, pd.Timestamp]:
+    """COVID window as plotted: start of 2020 Q2 to end of 2022 Q2."""
+    return COVID[0], COVID[1] + pd.offsets.QuarterEnd(0)
+
+
 def _shade_covid(ax) -> None:
-    ax.axvspan(COVID[0], COVID[1] + pd.Timedelta(days=90), color="grey", alpha=0.15, lw=0)
+    ax.axvspan(*covid_span(), color="grey", alpha=0.15, lw=0)
 
 
 def _format_dates(ax) -> None:
@@ -156,6 +169,9 @@ def plot_ccui_and_components(df: pd.DataFrame, inflation_df: pd.DataFrame | None
         inflation_df: Optional DataFrame with columns date and inflation (YoY %)
         output_dir: Directory to save the plot. If None, displays but doesn't save.
     """
+    df = _qend(df)
+    if inflation_df is not None:
+        inflation_df = _qend(inflation_df)
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 9))
 
     ax1.plot(df["date"], df["ccui"], linewidth=2.5, color="#1f77b4", label="CCUI")
@@ -208,6 +224,7 @@ def plot_household_risk_breakdown(df: pd.DataFrame, output_dir: str | None = Non
       (d) short-term inflation uncertainty and the household risk index (0-100)
     The youth (18-24) series are expected to be noisy (small samples).
     """
+    df = _qend(df)
     fig, axes = plt.subplots(2, 2, figsize=(16, 10), sharex=True)
     (ax_a, ax_b), (ax_c, ax_d) = axes
     dates = df["date"]
@@ -274,6 +291,7 @@ def plot_ccui_vs_macro(df: pd.DataFrame, output_dir: str | None = None) -> None:
       3. Real household consumption growth (q/q %, bars; y/y %, line)
     Needs the columns inflation, cons_growth_qq, cons_growth_yoy (see build_macro_frame).
     """
+    df = _qend(df)
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 12), sharex=True)
 
     ax1.plot(df["date"], df["ccui"], linewidth=2.5, color="#1f77b4", label="CCUI")
@@ -378,7 +396,7 @@ def run_correlations(macro: pd.DataFrame, output_dir: str | None = FIG_DIR,
 
     print("\nCorrelations, full sample:")
     print(corr_all.round(2))
-    print("\nCorrelations, excluding 2020 Q1-Q2 (COVID window):")
+    print("\nCorrelations, excluding 2020 Q2-2022 Q2 (COVID window):")
     print(corr_xc.round(2))
 
     corr_all.to_csv(table_dir / "ccui_correlations_full.csv")

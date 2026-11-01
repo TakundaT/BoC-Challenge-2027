@@ -25,6 +25,9 @@ deck_font <- pick_font()
 message("[font] using: ", deck_font)
 
 # 1. DATA -----------------------------------------------------------------------
+# Source files label quarters by their first day; plot at the quarter end instead.
+q_end <- function(d) lubridate::ceiling_date(as.Date(d), "quarter") - 1
+
 # CCUI v2: real-time z-score (standardized only with information available at t)
 ccui <- read_csv("output/risk_scenarios/ccui_v2_realtime_series.csv",
                  show_col_types = FALSE) %>%
@@ -37,6 +40,7 @@ ciui <- read_csv("CIUC_Final/data/processed/CIUI_FOR_TEAM.csv",
 
 plot_df <- inner_join(ccui, ciui, by = "date") %>%
   drop_na() %>%
+  mutate(date = q_end(date)) %>%
   pivot_longer(c(CCUI, CIUI), names_to = "series", values_to = "value") %>%
   mutate(series = factor(series, levels = c("CCUI", "CIUI"),
                          labels = c("CCUI (real-time)",
@@ -57,11 +61,11 @@ events <- tribble(
   "2022-01-01",  "Start of\ntightening cycle",         1.08,  7.2,
   "2022-04-01",  "Inflation\nsurge",                  -0.08,  7.9,
   "2025-01-01",  "Trade/tariff\nuncertainty episode",  1.05,  7.9
-) %>% mutate(date = as.Date(date))
+) %>% mutate(date = q_end(date))
 
 # 4. FIGURE ---------------------------------------------------------------------
 p <- ggplot(plot_df, aes(date, value, color = series)) +
-  annotate("rect", xmin = as.Date("2020-04-01"), xmax = as.Date("2022-07-01"),
+  annotate("rect", xmin = as.Date("2020-04-01"), xmax = q_end("2022-04-01"),
            ymin = -1.5, ymax = 8.5, fill = col_shading, alpha = 0.85) +
   geom_hline(yintercept = 0, color = col_axis, linewidth = 1.15) +
   geom_vline(data = events, aes(xintercept = date),
@@ -76,7 +80,7 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
   guides(color = guide_legend(override.aes = list(linewidth = 1.8))) +
   scale_y_continuous(limits = c(-1.5, 8.5), breaks = seq(-0, 8, by = 2),
                      expand = c(0, 0)) +
-  scale_x_date(limits = c(as.Date("2014-07-01"), as.Date("2026-09-01")),
+  scale_x_date(limits = c(as.Date("2014-10-01"), as.Date("2026-12-01")),
                breaks = seq(as.Date("2015-01-01"), as.Date("2026-01-01"), by = "1 year"),
                date_labels = "%Y", expand = c(0, 0)) +
   labs(title    = "Consumer vs. Investment Uncertainty",

@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from visualize_ccui import load_inflation                                   # noqa: E402
+from visualize_ccui import _qend, load_inflation                            # noqa: E402
 from visualize_realitime_vs_original import (                               # noqa: E402
     COVID, load_consumption, shade_covid, lead_lag_table, zscore,
 )
@@ -74,6 +74,7 @@ def plot(v2, infl, cons, exp, exp_col, output_dir: Path = FIG_DIR) -> None:
     df = v2.merge(infl, on="date", how="left").merge(cons, on="date", how="left")
     if exp is not None:
         df = df.merge(exp, on="date", how="left")
+    df = _qend(df)
 
     n = 4 if exp is not None else 3
     fig, axes = plt.subplots(n, 1, figsize=(14, 3.8 * n), sharex=True)

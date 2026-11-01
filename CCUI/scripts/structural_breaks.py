@@ -30,7 +30,7 @@ TABLES_DIR = Path("CCUI/output/tables")
 ROLL_WINDOW = 8
 TRIM = 0.15
 MAX_BREAKS = 4
-COVID_START = pd.Timestamp("2020-01-01")
+COVID_START = pd.Timestamp("2020-04-01")
 PAIR_LABELS = {
     ("household_risk_z", "epu_z"): "Risk-EPU",
 }
@@ -189,7 +189,7 @@ def main() -> None:
 
     split = covid_split(ccui)
     print("\n" + "=" * 80)
-    print("CORRELATION REGIME CHANGE: PRE- vs POST-COVID (split at 2020Q1)")
+    print("CORRELATION REGIME CHANGE: PRE- vs POST-COVID (split at 2020Q2)")
     print("=" * 80)
     for lab in split.columns:
         pre, post = split.loc["Pre-COVID", lab], split.loc["Post-COVID", lab]

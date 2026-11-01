@@ -37,6 +37,7 @@ from visualize_ccui import (
     _covid_mask,
     _finish,
     _format_dates,
+    _qend,
     _shade_covid,
     build_macro_frame,
     lead_lag_table,
@@ -134,6 +135,7 @@ def compare_correlations(cmp: pd.DataFrame) -> pd.DataFrame:
 
 # --- Plots ------------------------------------------------------------------------
 def plot_old_vs_new(cmp: pd.DataFrame, output_dir: str | None = str(FIG_DIR)) -> None:
+    cmp = _qend(cmp)
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 12), sharex=True)
 
     ax1.plot(cmp["date"], cmp["ccui_old"], color="#7f7f7f", linewidth=2.2, label="CCUI v1 (old)")
@@ -176,7 +178,7 @@ def plot_scatter(cmp: pd.DataFrame, output_dir: str | None = str(FIG_DIR)) -> No
         ("ccui_old", "ccui_new", "Full CCUI: old vs new"),
     ]):
         ax.scatter(cmp.loc[~covid, x], cmp.loc[~covid, y], alpha=0.8, label="Other quarters")
-        ax.scatter(cmp.loc[covid, x], cmp.loc[covid, y], color="red", label="2020 Q1-Q2")
+        ax.scatter(cmp.loc[covid, x], cmp.loc[covid, y], color="red", label="COVID (2020 Q2-2022 Q2)")
         r = cmp[x].corr(cmp[y])
         ax.set_title(f"{title} (r = {r:.2f})", fontweight="bold")
         ax.set_xlabel(x)

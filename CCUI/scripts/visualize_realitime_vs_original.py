@@ -20,6 +20,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from visualize_ccui import COVID, _qend, covid_span
+
 PROCESSED_DIR = Path("CCUI/data/processed")
 RAW_DIR = Path("CCUI/data/raw")
 FIG_DIR = Path("CCUI/output/figures")
@@ -33,8 +35,6 @@ CONSUMPTION_FILE = RAW_DIR / "HouseholdConsumptionStatsCan.csv"
 CONSUMPTION_CATEGORY = "Household final consumption expenditure"
 CONSUMPTION_PRICES = "Chained"      # real (volume) series; substring match on the Prices column
 BASE_LEVEL, BASE_SCALE = 100.0, 10.0  # must match build_ccui_realtime.py
-
-COVID = (pd.Timestamp("2020-01-01"), pd.Timestamp("2020-07-01"))
 
 
 # --- Loaders ------------------------------------------------------------------
@@ -131,7 +131,7 @@ def zscore(s: pd.Series) -> pd.Series:
 
 
 def shade_covid(ax) -> None:
-    ax.axvspan(*COVID, color="grey", alpha=0.15, label="COVID-19 (2020Q1-Q3)")
+    ax.axvspan(*covid_span(), color="grey", alpha=0.15, label="COVID-19 (2020Q2-2022Q2)")
 
 
 def lead_lag_table(df: pd.DataFrame, ccui_col: str, growth_col: str, max_lag: int = 4) -> pd.DataFrame:
@@ -151,7 +151,7 @@ def lead_lag_table(df: pd.DataFrame, ccui_col: str, growth_col: str, max_lag: in
 
 # --- Plot ---------------------------------------------------------------------
 def plot_realtime_vs_original(ccui: pd.DataFrame, cons: pd.DataFrame, output_dir: Path = FIG_DIR) -> None:
-    df = ccui.merge(cons, on="date", how="left")
+    df = _qend(ccui.merge(cons, on="date", how="left"))
 
     # Put everything on a comparable scale for the top panel (display only)
     comp = df.dropna(subset=["ccui_original"]).copy()

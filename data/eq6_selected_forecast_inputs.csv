@@ -1,0 +1,2 @@
+quarter,scenario,gap_lag1,dln_oil,dln_q_lag1,dln_import,sc,pi_lag1,pi_lag2,pi_e_bos,input_status,input_notes
+2026 Q4,baseline_conditional,-0.39,0.0861459507132009,-0.008892733216223,0.02220668603414432,1.1370275343790353,3.052972098665596,2.9465555781345243,2.805,"conditional assumptions; Q3 inflation supplied as actual, not independently reverified","BOS index held at Q2 2.805; import log growth held at Q2 log(136.6/133.6); output gap -0.39, oil and lagged FX changes, GSCPI retained from team file; all conditional inputs, not verified Q4 observations."

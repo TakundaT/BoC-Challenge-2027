@@ -382,12 +382,15 @@ gap_q2 <- if (nrow(q2) == 1 && !is.na(q2$gap)) {
 }
 
 # ============================================================
-# STEP 9: FORECAST 2026 Q3 AND Q4
+# STEP 9: FORECAST 2026 Q3 TO 2027 Q2
 #
 # x_Q3 = d0 + d1 x_Q2 + d2 dlnC_Q3 + d3 dlnI_Q3 + d4 dlnG_Q3 + d5 dlnX_Q3 - d6 dlnM_Q3
-# Q4 uses the Q3 forecast as the lag.
+# Q4 uses the Q3 forecast as the lag; 2027 Q1 uses Q4; 2027 Q2 uses 2027 Q1.
 #
-# The component growth inputs come from the team's other equations, run on
+# The component forecasts are read from forecasts/*.csv, which Equations 1A
+# to 4 write when they run (run 01 to 05 first). If any file is missing, the
+# Oct 20 values typed in below are used for Q3 and Q4 and 2027 Q1 is skipped.
+# The typed-in values come from the team's other equations, run on
 # Oct 20, 2026 runs (final models, 9 COVID dummies, log-change tariff and uncertainty; growth = 100 x quarterly log change, as the
 # forecast tables in those scripts print it):
 #   C: Equation 3 (Model 3)        I: Equation 2 (Model 3)
@@ -405,7 +408,7 @@ gap_q2 <- if (nrow(q2) == 1 && !is.na(q2$gap)) {
 
 # --- INPUTS: component forecasts from the other equations -----------------
 # Levels are millions of 2017 C$ (used only to weight US vs non-US trade).
-component_forecasts <- tribble(
+component_forecasts_oct20 <- tribble(
   ~component, ~scenario, ~growth_q3, ~growth_q4,
   # Equation 3, real household consumption (Model 3)
   "C",        "Lower",    0.74,       0.69,
@@ -449,7 +452,47 @@ trade_levels <- tribble(
 # https://economics.td.com/ca-forecast-tables
 g_growth_q3 <- 100 * log(1 + 2.7 / 100) / 4
 g_growth_q4 <- 100 * log(1 + 1.2 / 100) / 4
+# 2027 Q1: same TD table, 2.4% annualized
+g_growth_q1 <- 100 * log(1 + 2.4 / 100) / 4
+# 2027 Q2: same TD table, 2.3% annualized
+g_growth_q2_27 <- 100 * log(1 + 2.3 / 100) / 4
 # --------------------------------------------------------------------------
+
+# Read the forecasts saved by Equations 1A to 4 (forecasts/*.csv)
+fc_files <- c(C = "eq3.csv", I = "eq2.csv", X_us = "eq1a.csv", X_alt = "eq1b.csv",
+              M_us = "eq4a.csv", M_alt = "eq4b.csv")
+have_files <- all(file.exists(file.path("forecasts", fc_files)))
+if (have_files) {
+  fc_long <- bind_rows(lapply(names(fc_files), function(k)
+    read_csv(file.path("forecasts", fc_files[[k]]), show_col_types = FALSE) %>%
+      mutate(component = k))) %>%
+    mutate(scenario = str_to_title(scenario))
+  component_forecasts <- fc_long %>%
+    mutate(q = recode(quarter, "2026 Q3" = "growth_q3", "2026 Q4" = "growth_q4",
+                      "2027 Q1" = "growth_q1", "2027 Q2" = "growth_q2_27")) %>%
+    select(component, scenario, q, growth) %>%
+    pivot_wider(names_from = q, values_from = growth)
+  # 2027 Q1 trade weights: each part's 2026 Q4 level, by scenario
+  w_q1 <- fc_long %>%
+    filter(quarter == "2026 Q4", component %in% c("X_us", "X_alt", "M_us", "M_alt")) %>%
+    select(component, scenario, level) %>%
+    pivot_wider(names_from = component, values_from = level) %>%
+    transmute(scenario, wx_q1 = X_us / (X_us + X_alt), wm_q1 = M_us / (M_us + M_alt))
+  # 2027 Q2 trade weights: each part's 2027 Q1 level, by scenario
+  w_q2 <- fc_long %>%
+    filter(quarter == "2027 Q1", component %in% c("X_us", "X_alt", "M_us", "M_alt")) %>%
+    select(component, scenario, level) %>%
+    pivot_wider(names_from = component, values_from = level) %>%
+    transmute(scenario, wx_q2 = X_us / (X_us + X_alt), wm_q2 = M_us / (M_us + M_alt))
+  cat("\nComponent forecasts read from forecasts/*.csv (2026 Q3 to 2027 Q2)\n")
+} else {
+  component_forecasts <- component_forecasts_oct20 %>%
+    mutate(growth_q1 = NA_real_, growth_q2_27 = NA_real_)
+  w_q1 <- tibble(scenario = c("Lower", "Same", "Higher"), wx_q1 = NA_real_, wm_q1 = NA_real_)
+  w_q2 <- tibble(scenario = c("Lower", "Same", "Higher"), wx_q2 = NA_real_, wm_q2 = NA_real_)
+  cat("\nforecasts/*.csv missing for at least one equation: using the Oct 20 values;",
+      "2027 skipped. Run 01 to 05 first.\n")
+}
 
 # Combine US and non-US trade into total exports and imports: weighted by
 # each part's share of the total in the previous quarter.
@@ -460,8 +503,15 @@ weighted_growth <- function(g_us, g_alt, series_us, series_alt, col) {
 }
 
 inputs_wide <- component_forecasts %>%
-  pivot_wider(names_from = component, values_from = c(growth_q3, growth_q4)) %>%
+  pivot_wider(names_from = component,
+              values_from = c(growth_q3, growth_q4, growth_q1, growth_q2_27)) %>%
+  left_join(w_q1, by = "scenario") %>%
+  left_join(w_q2, by = "scenario") %>%
   mutate(
+    x_q2_27 = wx_q2 * growth_q2_27_X_us + (1 - wx_q2) * growth_q2_27_X_alt,
+    m_q2_27 = wm_q2 * growth_q2_27_M_us + (1 - wm_q2) * growth_q2_27_M_alt,
+    x_q1 = wx_q1 * growth_q1_X_us + (1 - wx_q1) * growth_q1_X_alt,
+    m_q1 = wm_q1 * growth_q1_M_us + (1 - wm_q1) * growth_q1_M_alt,
     x_q3 = weighted_growth(growth_q3_X_us, growth_q3_X_alt, "X_us", "X_alt", "level_q2"),
     x_q4 = weighted_growth(growth_q4_X_us, growth_q4_X_alt, "X_us", "X_alt", "level_q3"),
     m_q3 = weighted_growth(growth_q3_M_us, growth_q3_M_alt, "M_us", "M_alt", "level_q2"),
@@ -470,11 +520,13 @@ inputs_wide <- component_forecasts %>%
   transmute(scenario,
             c_q3 = growth_q3_C, c_q4 = growth_q4_C,
             i_q3 = growth_q3_I, i_q4 = growth_q4_I,
-            g_q3 = g_growth_q3, g_q4 = g_growth_q4,
-            x_q3, x_q4, m_q3, m_q4)
+            c_q1 = growth_q1_C, i_q1 = growth_q1_I,
+            c_q2_27 = growth_q2_27_C, i_q2_27 = growth_q2_27_I,
+            g_q3 = g_growth_q3, g_q4 = g_growth_q4, g_q1 = g_growth_q1, g_q2_27 = g_growth_q2_27,
+            x_q3, x_q4, m_q3, m_q4, x_q1, m_q1, x_q2_27, m_q2_27)
 
 cat("\n===== Equation 5 inputs: quarterly growth, 100 x log change =====\n")
-print(inputs_wide %>% mutate(across(-scenario, ~ round(.x, 2))))
+print(inputs_wide %>% mutate(across(-scenario, ~ round(.x, 2))), width = Inf)
 
 # Growth here is already 100 x log change, so divide by 100 (no log(1 + g))
 predict_gap <- function(gap_lag, c, i, g, x, m) {
@@ -489,12 +541,40 @@ gap_forecast <- inputs_wide %>%
   mutate(
     gap_q2 = gap_q2,
     gap_q3 = predict_gap(gap_q2, c_q3, i_q3, g_q3, x_q3, m_q3),
-    gap_q4 = predict_gap(gap_q3, c_q4, i_q4, g_q4, x_q4, m_q4)
+    gap_q4 = predict_gap(gap_q3, c_q4, i_q4, g_q4, x_q4, m_q4),
+    gap_q1_2027 = predict_gap(gap_q4, c_q1, i_q1, g_q1, x_q1, m_q1),
+    gap_q2_2027 = predict_gap(gap_q1_2027, c_q2_27, i_q2_27, g_q2_27, x_q2_27, m_q2_27)
   ) %>%
   ungroup() %>%
-  select(scenario, gap_q2, gap_q3, gap_q4) %>%
-  mutate(across(-scenario, ~ round(.x, 2)))
+  select(scenario, gap_q2, gap_q3, gap_q4, gap_q1_2027, gap_q2_2027)
+
+# Save the gap path for Equations 6 and 7 (forecasts/eq5.csv)
+dir.create("forecasts", showWarnings = FALSE)
+gap_forecast %>%
+  pivot_longer(-scenario, names_to = "q", values_to = "gap") %>%
+  mutate(scenario = tolower(scenario),
+         quarter = recode(q, gap_q2 = "2026 Q2", gap_q3 = "2026 Q3",
+                          gap_q4 = "2026 Q4", gap_q1_2027 = "2027 Q1",
+                          gap_q2_2027 = "2027 Q2")) %>%
+  select(scenario, quarter, gap) %>%
+  filter(!is.na(gap)) %>%
+  write_csv(file.path("forecasts", "eq5.csv"))
+cat("Saved forecasts/eq5.csv\n")
+
+# For the 3-year projection (09_projection_2029.R): the final model, the
+# 2027 Q2 growth of each component by scenario (100 x log change) and the
+# sample averages the components return to (log change).
+saveRDS(list(model      = m_final,
+             covid_zero = covid_zero,
+             last       = inputs_wide %>% mutate(scenario = tolower(scenario)) %>%
+                            select(scenario, c = c_q2_27, i = i_q2_27, g = g_q2_27,
+                                   x = x_q2_27, m = m_q2_27),
+             means      = sapply(eq5[c("dln_c", "dln_i", "dln_g", "dln_x", "dln_m")],
+                                 mean, na.rm = TRUE)),
+        file.path("forecasts", "eq5_model.rds"))
+
+gap_forecast <- gap_forecast %>% mutate(across(-scenario, ~ round(.x, 2)))
 
 cat("\n===== Forecast: output gap (% of potential GDP) =====\n")
 cat("gap_q2 = published value or nowcast (see above); Q3 is the same in every scenario\n")
-print(gap_forecast)
+print(gap_forecast, width = Inf)

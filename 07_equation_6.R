@@ -1,5 +1,6 @@
 # ============================================================================
 # 07_equation_6.R — Inflation / Phillips curve
+# Matches the team's R libraries and the professor's nine-step workflow.
 # Run from the repository root: source("07_equation_6.R")
 #
 # Install once:
@@ -310,7 +311,7 @@ save_csv(stationarity_levels,"stationarity_levels.csv")
 
 # STEPS 4–5: TRANSFORM / CONSTRUCT LAGS BEFORE DROPPING MISSING ROWS
 eq6 <- raw %>% arrange(quarter) %>% mutate(
-  pi_lag1=dplyr::lag(pi), gap_lag1=dplyr::lag(output_gap),
+  pi_lag1=dplyr::lag(pi), pi_lag2=dplyr::lag(pi,2), gap_lag1=dplyr::lag(output_gap),
   dln_oil=log(oil_price)-dplyr::lag(log(oil_price)),
   dln_q=log(q_real)-dplyr::lag(log(q_real)),
   dln_q_lag1=dplyr::lag(dln_q),
@@ -341,6 +342,15 @@ m_base <- lm(f,data=dat,na.action=na.fail)
 m_covid <- lm(reformulate(c(rhs, covid_dummies), response="pi"),
               data=dat,na.action=na.fail)
 models <- list(course=m_base,covid=m_covid)
+# Two-lag alternatives: add inflation two quarters back (pi_lag2). Motivation:
+# the main model fails Breusch-Godfrey at 1 lag (p = 0.035 in the Oct 20 run),
+# and a second lag of the dependent variable is the standard way to absorb
+# leftover serial correlation. Compare diagnostics before adopting either.
+#   lag2       = course equation + pi_lag2 (no COVID dummies)
+#   lag2_covid = main model (nine COVID dummies) + pi_lag2
+models$lag2 <- lm(reformulate(c(rhs, "pi_lag2"), response="pi"), data=dat, na.action=na.fail)
+models$lag2_covid <- lm(reformulate(c(rhs, "pi_lag2", covid_dummies), response="pi"),
+                        data=dat, na.action=na.fail)
 if("import_deflator" %in% names(raw) &&
    all(is.finite(dat$dln_import_deflator))) {
   # Same sample isolates the price-measure change from sample-length effects.
@@ -429,6 +439,8 @@ writeLines(c(
 fp <- "data/eq6_forecast_inputs.csv"
 
 # ---- Build the forecast inputs if the file does not exist --------------------
+# 2026 Q3 to 2027 Q2. The file is rebuilt automatically if it does not reach
+# 2027 Q2, or if forecasts/eq5.csv is newer (Equation 5 was rerun).
 # Delete data/eq6_forecast_inputs.csv to rebuild after new releases (CSCE Q3
 # survey, BoC Q2 output gap in the Oct 28 MPR, new Brent/REER months).
 build_eq6_forecast_inputs <- function(dat, raw) {
@@ -453,14 +465,32 @@ build_eq6_forecast_inputs <- function(dat, raw) {
   cat(sprintf("  %-30s Q3 and Q4: %.2f%%\n", "CSCE 1-yr expectations", pi_e_q3))
   # Output gap, lagged: BoC Q2 if published, else Equation 5 nowcast; Q3 from
   # Equation 5 (06_equation_5.R, Oct 20, 2026 run), the same in every scenario.
+  # Q4 gaps by scenario (enter 2027 Q1 lagged): forecasts/eq5.csv if present,
+  # otherwise the Oct 20 Equation 5 run.
   gap_q2 <- if (any(raw$quarter == q2 & is.finite(raw$output_gap)))
     raw$output_gap[raw$quarter == q2] else -0.55
   gap_q3 <- -0.39
-  cat(sprintf("  %-30s Q2: %.2f, Q3: %.2f\n", "Output gap (Equation 5)", gap_q2, gap_q3))
-  # Brent: FRED monthly for Q2/Q3; Q4 = US$105, EIA STEO (Oct 6, 2026).
+  gap_q4 <- c(lower = -0.03, same = -0.35, higher = -1.09)
+  gap_q1_27 <- gap_q4   # fallback if Equation 5 has not produced 2027 Q1
+  f5 <- file.path("forecasts", "eq5.csv")
+  if (file.exists(f5)) {
+    g5 <- read_csv(f5, show_col_types = FALSE)
+    gap_q3 <- g5$gap[g5$quarter == "2026 Q3" & g5$scenario == "same"]
+    gap_q4 <- setNames(g5$gap[g5$quarter == "2026 Q4"], g5$scenario[g5$quarter == "2026 Q4"])
+    if (any(g5$quarter == "2027 Q1"))
+      gap_q1_27 <- setNames(g5$gap[g5$quarter == "2027 Q1"], g5$scenario[g5$quarter == "2027 Q1"])
+    cat("  Output gaps read from forecasts/eq5.csv\n")
+  }
+  cat(sprintf("  %-30s Q2: %.2f, Q3: %.2f, Q4: %.2f / %.2f / %.2f\n", "Output gap (Equation 5)",
+              gap_q2, gap_q3, gap_q4[["lower"]], gap_q4[["same"]], gap_q4[["higher"]]))
+  # Brent: FRED monthly for Q2/Q3; Q4 = US$105 and 2027 Q1 = US$94.90,
+  # EIA Short-Term Energy Outlook (Oct 6, 2026), Table 2
+  # https://www.eia.gov/outlooks/steo/
   brent <- fred_q("MCOILBRENTEU")
   b2 <- pick(brent, q2, "Brent (FRED MCOILBRENTEU)"); b3 <- pick(brent, q3, "Brent (FRED MCOILBRENTEU)")
   b4 <- 105
+  b5 <- 94.90
+  b6 <- 87.00   # 2027 Q2, same EIA STEO table
   # REER (enters lagged): monthly FRED, same family as Equations 1 and 4.
   reer <- fred_q("CCRETT01CAM661N")
   r1 <- pick(reer, q1, "REER (FRED CCRETT01CAM661N)"); r2 <- pick(reer, q2, "REER (FRED CCRETT01CAM661N)")
@@ -481,16 +511,24 @@ build_eq6_forecast_inputs <- function(dat, raw) {
   trend <- mean(dat$dln_import); us_share <- 94456 / (94456 + 66698)
   t4 <- c(lower = 0, same = 0.830, higher = 1.872)
   cat(sprintf("  %-30s trend %.4f per quarter, US share %.3f\n", "Import prices", trend, us_share))
+  # 2027 Q1: expectations and GSCPI held at Q3; REER held at Q3, so the
+  # lagged REER change is 0; T^CAN stays at its Q4 level, so import prices
+  # grow at trend; lagged gap = the scenario's Q4 gap.
+  # 2027 Q2: same holds; lagged gap = the scenario's 2027 Q1 gap.
   bind_rows(lapply(names(t4), function(sc) tibble(
-    quarter = c("2026 Q3", "2026 Q4"), scenario = sc,
-    pi_e = c(pi_e_q3, pi_e_q3), gap_lag1 = c(gap_q2, gap_q3),
-    dln_oil = c(log(b3 / b2), log(b4 / b3)),
-    dln_q_lag1 = c(log(r2 / r1), log(r3 / r2)),
+    quarter = c("2026 Q3", "2026 Q4", "2027 Q1", "2027 Q2"), scenario = sc,
+    pi_e = rep(pi_e_q3, 4), gap_lag1 = c(gap_q2, gap_q3, gap_q4[[sc]], gap_q1_27[[sc]]),
+    dln_oil = c(log(b3 / b2), log(b4 / b3), log(b5 / b4), log(b6 / b5)),
+    dln_q_lag1 = c(log(r2 / r1), log(r3 / r2), 0, 0),
     dln_import = c(trend + us_share * (0.207 - 0.820) / 100,
-                   trend + us_share * (t4[[sc]] - 0.207) / 100),
-    sc = c(sc3, sc3))))
+                   trend + us_share * (t4[[sc]] - 0.207) / 100,
+                   trend, trend),
+    sc = rep(sc3, 4))))
 }
-if (!file.exists(fp)) {
+rebuild <- !file.exists(fp) ||
+  !any(grepl("2027 Q2", readLines(fp, warn = FALSE))) ||
+  (file.exists("forecasts/eq5.csv") && file.mtime("forecasts/eq5.csv") > file.mtime(fp))
+if (rebuild) {
   write_csv(build_eq6_forecast_inputs(dat, raw), fp)
   message("Built ", fp)
 }
@@ -524,16 +562,20 @@ actual_pi <- tryCatch({
 })
 
 results <- list()
-for (mname in c("covid","course")) {   # main model first, course benchmark second
+# Which model's path is saved to forecasts/eq6.csv (read by Equations 2, 3, 7).
+# Options: "covid" (main model), "course", "lag2", "lag2_covid". Change only
+# after comparing the diagnostics printed above.
+main_model <- "covid"
+for (mname in c("covid","course","lag2","lag2_covid")) {
   for(case in unique(fi$scenario)) {
     path <- fi %>% filter(scenario==case) %>% arrange(quarter)
     if(anyDuplicated(path$quarter) ||
        abs(as.numeric(path$quarter[1])-as.numeric(tail(dat$quarter,1))-.25)>1e-8 ||
        any(abs(diff(as.numeric(path$quarter))-.25)>1e-8)) stop("Forecast path must be contiguous")
-    previous <- tail(dat$pi,1)
+    previous <- tail(dat$pi,1); previous2 <- tail(dat$pi,2)[1]
     path$pi_model <- NA_real_; path$pi_forecast <- NA_real_; path$source <- "forecast"
     for(j in seq_len(nrow(path))) {
-      new <- bind_cols(path[j,], as_tibble(zero_dummies)); new$pi_lag1 <- previous
+      new <- bind_cols(path[j,], as_tibble(zero_dummies)); new$pi_lag1 <- previous; new$pi_lag2 <- previous2
       path$pi_model[j] <- as.numeric(predict(models[[mname]],newdata=new))
       act <- actual_pi$pi_actual[actual_pi$quarter == path$quarter[j]]
       if (length(act) == 1) {          # published: use the actual value
@@ -541,6 +583,7 @@ for (mname in c("covid","course")) {   # main model first, course benchmark seco
       } else {
         path$pi_forecast[j] <- path$pi_model[j]
       }
+      previous2 <- previous
       previous <- path$pi_forecast[j]  # next quarter's lag = actual if known
     }
     results[[paste(mname, case)]] <- path %>% mutate(model = mname)
@@ -548,6 +591,14 @@ for (mname in c("covid","course")) {   # main model first, course benchmark seco
 }
 fc <- bind_rows(results)
 save_csv(fc,"conditional_forecasts.csv")
+# Save this household-expectations model's path as a comparison
+# (forecasts/eq6_household.csv). The team's selected Equation 6 path, which
+# Equations 2, 3 and 7 read, is forecasts/eq6.csv from 07e_equation_6_selected_path.R.
+dir.create("forecasts", showWarnings = FALSE)
+write_csv(fc %>% filter(model == main_model) %>%
+            transmute(scenario, quarter = format(quarter, "%Y Q%q"), pi = pi_forecast, source),
+          file.path("forecasts", "eq6_household.csv"))
+cat("Saved forecasts/eq6_household.csv (model:", main_model, ")\n")
 cat("\n===== Equation 6 forecast: headline CPI inflation, y/y % =====\n")
 cat("Main model = 'covid' (nine COVID dummies, as Equations 1A to 5); 'course' = benchmark\n")
 cat("2026 Q2 actual:", round(tail(dat$pi, 1), 2), "\n")

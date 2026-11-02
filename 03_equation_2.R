@@ -550,14 +550,16 @@ cat("\nObservations used: Model 1 =", nobs(m_base), "| Model 2 =", nobs(m_covid)
     "| Model 3 =", nobs(m_covid_dunc), "\n")
 
 # ============================================================
-# STEP 9: FORECAST 2026 Q3 AND Q4
+# STEP 9: FORECAST 2026 Q3 TO 2027 Q2
 #
 # Q3: dln I_Q3 = g0 + g1 dln Y_Q2 - g2 gap_Q2 - g3 UNC_Q3 - g4 T_Q3
 #                + g5 dln Poil_Q3 + g6 dln I_Q2
 #     dln Y_Q2, gap_Q2 and dln I_Q2 are observed.
 # Q4: needs dln Y_Q3 and gap_Q3 (Q3 has ended), the Q3 forecast of
 #     dln I, and three US tariff scenarios.
-# r* for Q3 is held at its last estimated value.
+# 2027 Q1: needs dln Y_Q4 and gap_Q4; each scenario's tariff stays at its
+#     Q4 level, and uncertainty stays at its Q3 value.
+# r* is held at its last estimated value.
 # Fill in the inputs below; the forecast is skipped until they are set.
 # ============================================================
 
@@ -610,16 +612,18 @@ epu_q3 <- fred_q3_average("CANEPUINDXM")
 #    https://fred.stlouisfed.org/series/MCOILWTICO
 oil_price_q3 <- fred_q3_average("MCOILWTICO")
 
-# Q4 2026 and Canadian Q3 GDP are not published yet, so published
-# forecasts are used:
+# Q4 2026 is not published yet, so published forecasts are used; Q3 GDP
+# uses Statistics Canada's advance estimate:
 
-# 5) Canadian real GDP growth, 2026 Q3, % annualized: 2.0
-#    Source: Desjardins Economic Studies tracking (Sept 29, 2026), built on
-#    Statistics Canada's July GDP (0.0%) and August advance estimate (+0.2%)
-#    https://www.desjardins.com/en/savings-investment/economic-studies/canada-real-gdp-29-september-2026.html
-#    https://www150.statcan.gc.ca/n1/daily-quotidien/260929/dq260929a-eng.htm
-#    Replace with Statistics Canada's Q3 estimate when it is released.
-cad_gdp_growth_q3_annualized <- 2.0
+# 5) Canadian real GDP growth, 2026 Q3, % annualized: 1.2
+#    Source: Statistics Canada advance estimate, released with August GDP
+#    (The Daily, Friday Oct 30, 2026): about 0.3% for the quarter, about
+#    1.2% annualized.
+#    https://www150.statcan.gc.ca/n1/daily-quotidien/261030/dq261030a-eng.htm
+#    This replaces the earlier 2.0% (Desjardins tracking, Sept 29, 2026,
+#    close to the Bank of Canada's October MPR assumption of 2%).
+#    Replace with the official Q3 national accounts (late November 2026).
+cad_gdp_growth_q3_annualized <- 1.2
 
 # 6) WTI oil price, 2026 Q4: 97.00 USD per barrel
 #    Source: US EIA Short-Term Energy Outlook, October 6, 2026, Table 2
@@ -638,6 +642,71 @@ epu_q4 <- epu_q3
 #    Lower 2.0: a deal removes that tariff and eases others.
 tariff_q4_lower  <- 2.0
 tariff_q4_higher <- 5.4
+
+# 9) 2027 Q1 inputs
+#    Canadian real GDP growth, 2026 Q4 (enters Q1 lagged): 1.0% annualized.
+#      Source: TD Economics, Canadian Economic Outlook forecast table,
+#      September 2026 (same value as Equation 4)
+#      https://economics.td.com/ca-forecast-tables
+#    WTI oil price, 2027 Q1: 90.90 USD per barrel.
+#      Source: US EIA Short-Term Energy Outlook, October 6, 2026, Table 2
+#      https://www.eia.gov/outlooks/steo/
+#    Real rate gap, 2026 Q4 (enters Q1 lagged): overnight rate held at
+#      2.25% (our recommendation, conditional forecast) minus Q4 CPI
+#      inflation from Equation 6 by scenario; r* held at its last estimate.
+#    EPU: held at Q3 (random walk), so its Q1 log change is 0.
+cad_gdp_growth_q4_annualized <- 1.0
+oil_price_q1_2027 <- 90.90
+overnight_rate_q4 <- 2.25 * 28 / 92 + 2.50 * 64 / 92   # = 2.42, 2026 Q4 average
+overnight_rate_q1_2027 <- 2.50
+#    Policy rate path: the Bank of Canada raised its target from 2.25% to 2.50%
+#    on Oct 28, 2026, effective Oct 29 (28 days at 2.25%, 64 days at 2.50% in
+#    Q4), and is assumed to hold at 2.50% in 2027 Q1. Source:
+#    https://www.bankofcanada.ca/2026/10/fad-press-release-2026-10-28/
+
+# CPI inflation by scenario for 2026 Q4 and 2027 Q1, for the 2027 Q1 and Q2
+# real rate gaps (the gap enters lagged). Read from Equation 6's main path
+# (forecasts/eq6.csv, written by 07e_equation_6_selected_path.R) if it exists.
+# Otherwise: the selected Equation 6 Q4 baseline of 3.55% (Lara's levels_AR2
+# model, 07d), held for 2027 Q1. run_all.R runs this equation twice, so the
+# second pass always uses the final inflation path.
+read_cpi_path <- function(q) {
+  f <- file.path("forecasts", "eq6.csv")
+  if (file.exists(f)) {
+    d <- read_csv(f, show_col_types = FALSE) %>% filter(quarter == q)
+    v <- setNames(d$pi, d$scenario)[c("lower", "same", "higher")]
+    if (!anyNA(v)) {
+      cat("  ", q, " CPI inflation from forecasts/eq6.csv: ", paste(round(unname(v), 2), collapse = " / "), "\n", sep = "")
+      return(unname(v))
+    }
+  }
+  cat("  ", q, " CPI inflation: selected Equation 6 Q4 baseline, 3.55% (fallback)\n", sep = "")
+  c(3.55, 3.55, 3.55)
+}
+cpi_q4_by_scenario <- read_cpi_path("2026 Q4")
+cpi_q1_2027_by_scenario <- read_cpi_path("2027 Q1")
+#    2027 Q2 inputs: Canadian GDP 2027 Q1 (enters Q2 lagged) 1.5% annualized,
+#      TD Economics forecast table (September 2026); WTI 2027 Q2 US$83.00,
+#      EIA STEO (Oct 6, 2026), Table 2.
+cad_gdp_growth_q1_2027_annualized <- 1.5
+oil_price_q2_2027 <- 83.00
+
+# Saves the forecast path so Equations 5 to 7 can read it (forecasts/*.csv).
+# growth = 100 x quarterly log change; level in this equation's units.
+# Scenarios in the order lower, same, higher; Q3 is the same in all three.
+save_forecast <- function(dln_q3, level_q3, dln_q4, level_q4, dln_q1, level_q1,
+                          dln_q2, level_q2, file) {
+  dir.create("forecasts", showWarnings = FALSE)
+  scen <- c("lower", "same", "higher")
+  tibble(scenario = rep(scen, 4),
+         quarter  = rep(c("2026 Q3", "2026 Q4", "2027 Q1", "2027 Q2"), each = 3),
+         growth   = 100 * c(rep(dln_q3, 3), rep_len(dln_q4, 3), rep_len(dln_q1, 3),
+                            rep_len(dln_q2, 3)),
+         level    = c(rep(level_q3, 3), rep_len(level_q4, 3), rep_len(level_q1, 3),
+                      rep_len(level_q2, 3))) %>%
+    write_csv(file.path("forecasts", file))
+  cat("Saved forecasts/", file, " (2026 Q3 to 2027 Q2)\n", sep = "")
+}
 
 # Q3 tariff: filled automatically from the partial 2026 Q3 DataWeb data
 # (July and August). Overwrite with a number if you want to set it by hand.
@@ -712,11 +781,59 @@ if (any(is.na(forecast_inputs))) {
         dln_i_lag1 = dlni_q3
       )),
       growth_q4_pct = round(100 * dlni_q4, 2),
-      i_real_q4     = i_real_q3 * exp(dlni_q4)
-    ) %>%
-    select(scenario, tariff_q4, growth_q3_pct, i_real_q3, growth_q4_pct, i_real_q4)
+      i_real_q4     = i_real_q3 * exp(dlni_q4),
+      # 2027 Q1: lagged real rate gap = Q4 (2.25% minus Q4 CPI inflation, by
+      # scenario); tariff unchanged from Q4; EPU unchanged (change = 0)
+      r_gap_q4      = (overnight_rate_q4 - cpi_q4_by_scenario) - last_obs$r_star,
+      dlni_q1_27    = pmap_dbl(list(tariff_q4, r_gap_q4, dlni_q4), function(t, g, lag)
+        predict_dlni(
+          dln_y_lag1 = log(1 + cad_gdp_growth_q4_annualized / 100) / 4,
+          r_gap_lag1 = g,
+          unc        = epu_q4 / 100,
+          d_unc      = 0,
+          tariff     = t,
+          dln_oil    = log(oil_price_q1_2027) - log(oil_price_q4),
+          dln_i_lag1 = lag
+        )),
+      growth_q1_27_pct = round(100 * dlni_q1_27, 2),
+      i_real_q1_27  = i_real_q4 * exp(dlni_q1_27),
+      # 2027 Q2: lagged real rate gap = 2027 Q1 (2.50% minus Q1 inflation)
+      r_gap_q1_27   = (overnight_rate_q1_2027 - cpi_q1_2027_by_scenario) - last_obs$r_star,
+      dlni_q2_27    = pmap_dbl(list(tariff_q4, r_gap_q1_27, dlni_q1_27), function(t, g, lag)
+        predict_dlni(
+          dln_y_lag1 = log(1 + cad_gdp_growth_q1_2027_annualized / 100) / 4,
+          r_gap_lag1 = g,
+          unc        = epu_q4 / 100,
+          d_unc      = 0,
+          tariff     = t,
+          dln_oil    = log(oil_price_q2_2027) - log(oil_price_q1_2027),
+          dln_i_lag1 = lag
+        )),
+      growth_q2_27_pct = round(100 * dlni_q2_27, 2),
+      i_real_q2_27  = i_real_q1_27 * exp(dlni_q2_27)
+    )
+  save_forecast(dlni_q3, i_q3, forecast_table$dlni_q4, forecast_table$i_real_q4,
+                forecast_table$dlni_q1_27, forecast_table$i_real_q1_27,
+                forecast_table$dlni_q2_27, forecast_table$i_real_q2_27, "eq2.csv")
 
-  cat("\n===== Forecast: real business investment, 2026 Q3 and Q4 =====\n")
+  # For the 3-year projection (09_projection_2029.R): the final model and the
+  # 2027 Q2 values the projection starts from. Canadian GDP growth in 2027 Q2
+  # (enters 2027 Q3 lagged): 1.7% annualized, TD Economics forecast table
+  # (September 2026), https://economics.td.com/ca-forecast-tables
+  saveRDS(list(model      = m_final,
+               covid_zero = covid_zero,
+               r_star     = last_obs$r_star,
+               unc        = epu_q4 / 100,
+               tariff     = setNames(forecast_table$tariff_q4, c("lower", "same", "higher")),
+               dln_i_last = setNames(forecast_table$dlni_q2_27, c("lower", "same", "higher")),
+               dln_y_last = log(1 + 1.7 / 100) / 4,
+               dln_y_mean = mean(eq2$dln_y, na.rm = TRUE)),
+          file.path("forecasts", "eq2_model.rds"))
+  forecast_table <- forecast_table %>%
+    select(scenario, tariff_q4, growth_q3_pct, i_real_q3, growth_q4_pct, i_real_q4,
+           growth_q1_27_pct, i_real_q1_27, growth_q2_27_pct, i_real_q2_27)
+
+  cat("\n===== Forecast: real business investment, 2026 Q3 to 2027 Q2 =====\n")
   cat("Growth in % per quarter; levels in millions of chained 2017 CAD (annual rate)\n")
-  print(forecast_table)
+  print(forecast_table, width = Inf)
 }

@@ -579,13 +579,15 @@ cat("\nObservations used: Model 1 =", nobs(m_base),
     "| Model 2 =", nobs(m_covid), "| Model 4 =", nobs(m_dtariff), "\n")
 
 # ============================================================
-# STEP 9: FORECAST 2026 Q3 AND Q4
+# STEP 9: FORECAST 2026 Q3 TO 2027 Q2
 #
 # Q3: dln X_Q3 = a0 + a1 dln Y_Q3 - a2 dln q_Q2 - a3 T_Q3 + a4 dln X_Q2
 #     dln q_Q2 and dln X_Q2 are observed; dln Y_Q3 is an estimate;
 #     T_Q3 is the tariff currently in place.
 # Q4: uses dln q_Q3 (Q3 has ended), the Q3 forecast of dln X, and
 #     three tariff scenarios: lower, same as today, higher.
+# 2027 Q1: each scenario's tariff stays at its Q4 level (change = 0), so
+#     Q1 shows how exports grow once the tariff shock has passed.
 #
 # Fill in the inputs below. The forecast is skipped until they are set.
 # ============================================================
@@ -596,6 +598,23 @@ annualized_to_qlog <- function(g_annualized_pct) {
   log(1 + g_annualized_pct / 100) / 4
 }
 
+# Saves the forecast path so Equations 5 to 7 can read it (forecasts/*.csv).
+# growth = 100 x quarterly log change; level in this equation's units.
+# Scenarios in the order lower, same, higher; Q3 is the same in all three.
+save_forecast <- function(dln_q3, level_q3, dln_q4, level_q4, dln_q1, level_q1,
+                          dln_q2, level_q2, file) {
+  dir.create("forecasts", showWarnings = FALSE)
+  scen <- c("lower", "same", "higher")
+  tibble(scenario = rep(scen, 4),
+         quarter  = rep(c("2026 Q3", "2026 Q4", "2027 Q1", "2027 Q2"), each = 3),
+         growth   = 100 * c(rep(dln_q3, 3), rep_len(dln_q4, 3), rep_len(dln_q1, 3),
+                            rep_len(dln_q2, 3)),
+         level    = c(rep(level_q3, 3), rep_len(level_q4, 3), rep_len(level_q1, 3),
+                      rep_len(level_q2, 3))) %>%
+    write_csv(file.path("forecasts", file))
+  cat("Saved forecasts/", file, " (2026 Q3 to 2027 Q2)\n", sep = "")
+}
+
 # --- INPUTS --------------------------------------------------
 # US real GDP growth, % annualized (published forecasts, as the slides ask)
 # Q3: Atlanta Fed GDPNow, 3.6% (October 8, 2026). The BEA advance estimate
@@ -604,6 +623,13 @@ annualized_to_qlog <- function(g_annualized_pct) {
 #     (August 14, 2026), median 2.3%.
 us_gdp_growth_q3_annualized <- 3.6
 us_gdp_growth_q4_annualized <- 2.3
+# 2027 Q1: Philadelphia Fed SPF, same Q3 2026 survey (Aug 14, 2026), median 2.1%.
+#   https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/spf-q3-2026
+us_gdp_growth_q1_2027_annualized <- 2.1
+# 2027 Q2: same SPF survey, median 2.1%.
+us_gdp_growth_q2_2027_annualized <- 2.1
+# 2027 Q1 exchange rate: the REER is held at its Q3 value after Q3 (random
+#   walk, as in Equation 4), so the lagged REER change used in Q1 is 0.
 
 # Q4 tariff scenarios (team assumptions; the slides ask for lower/same/higher)
 # Higher: the US Section 338 tariff of 50% on about C$27.6B of Canadian goods
@@ -668,7 +694,7 @@ if (any(is.na(forecast_inputs))) {
 
   dln_q_q3 <- log(q_real_q3_2026) - last_obs$ln_q
 
-  make_forecast <- function(model, label) {
+  make_forecast <- function(model, label, save_as = NULL) {
     # 2026 Q3: tariff change = Q3 rate minus the Q2 rate
     dlnx_q3 <- predict_dlnx(
       model,
@@ -698,16 +724,43 @@ if (any(is.na(forecast_inputs))) {
           dln_x_lag1 = dlnx_q3
         )),
         x_real_q4     = x_real_q3 * exp(dlnx_q4),
+        # 2027 Q1: tariff unchanged from Q4 (change = 0); lagged REER change = 0
+        dlnx_q1_27    = map2_dbl(tariff_q4, dlnx_q4, ~ predict_dlnx(
+          model,
+          dln_y      = annualized_to_qlog(us_gdp_growth_q1_2027_annualized),
+          dln_q_lag1 = 0,
+          tariff     = .x,
+          d_tariff   = 0,
+          dln_x_lag1 = .y
+        )),
+        x_real_q1_27  = x_real_q4 * exp(dlnx_q1_27),
+        # 2027 Q2: same assumptions, lag = the 2027 Q1 forecast
+        dlnx_q2_27    = map2_dbl(tariff_q4, dlnx_q1_27, ~ predict_dlnx(
+          model,
+          dln_y      = annualized_to_qlog(us_gdp_growth_q2_2027_annualized),
+          dln_q_lag1 = 0,
+          tariff     = .x,
+          d_tariff   = 0,
+          dln_x_lag1 = .y
+        )),
+        x_real_q2_27  = x_real_q1_27 * exp(dlnx_q2_27),
         growth_q3_pct = round(100 * dlnx_q3, 2),
-        growth_q4_pct = round(100 * dlnx_q4, 2)
-      ) %>%
-      select(scenario, tariff_q4, growth_q3_pct, x_real_q3, growth_q4_pct, x_real_q4)
+        growth_q4_pct = round(100 * dlnx_q4, 2),
+        growth_q1_27_pct = round(100 * dlnx_q1_27, 2),
+        growth_q2_27_pct = round(100 * dlnx_q2_27, 2)
+      )
+    if (!is.null(save_as))
+      save_forecast(dlnx_q3, x_q3, out$dlnx_q4, out$x_real_q4,
+                    out$dlnx_q1_27, out$x_real_q1_27, out$dlnx_q2_27, out$x_real_q2_27, save_as)
+    out <- out %>%
+      select(scenario, tariff_q4, growth_q3_pct, x_real_q3, growth_q4_pct, x_real_q4,
+             growth_q1_27_pct, x_real_q1_27, growth_q2_27_pct, x_real_q2_27)
 
     cat("\n===== Forecast:", label, "=====\n")
     cat("Real exports to the US. Growth in % per quarter; levels in millions of 2017 CAD\n")
-    print(out)
+    print(out, width = Inf)
   }
 
-  make_forecast(m_final, "FINAL model (Model 4, tariff change)")
+  make_forecast(m_final, "FINAL model (Model 4, tariff change)", save_as = "eq1a.csv")
   make_forecast(m_covid, "course specification for comparison (Model 2, tariff level)")
 }

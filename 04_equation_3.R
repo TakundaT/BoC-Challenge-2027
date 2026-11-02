@@ -534,13 +534,15 @@ print(coef_table, n = Inf)
 cat("\nObservations used:", nobs(m_base), "\n")
 
 # ============================================================
-# STEP 9: FORECAST 2026 Q3 AND Q4
+# STEP 9: FORECAST 2026 Q3 TO 2027 Q2
 #
 # Q3: dln C_Q3 = k0 + k1 dln Ydisp_Q3 - k2 gap_Q2 - k3 UNC_Q3
 #                - k4 Tcan_Q3 + k5 dln C_Q2
 # Q4: uses gap_Q3, the Q3 forecast of dln C, and three Canadian
 #     tariff scenarios (only once T^CAN is in the model).
-# r* for Q3 is held at its last estimated value.
+# 2027 Q1: uses gap_Q4 and the Q4 forecast of dln C; each scenario's
+#     T^CAN stays at its Q4 level and uncertainty stays at its Q3 value.
+# r* is held at its last estimated value.
 # ============================================================
 
 # --- INPUTS ------------------------------------------------
@@ -604,6 +606,59 @@ ydisp_growth_q3_pct <- 100 * ((1 + 4.8 / 100)^(1 / 4) - 1)
 ydisp_growth_q4_pct <- 100 * ((1 + 2.7 / 100)^(1 / 4) - 1)
 cat(sprintf("  Real disposable income (TD Sept 2026): Q3 %.2f%%, Q4 %.2f%% per quarter\n",
             ydisp_growth_q3_pct, ydisp_growth_q4_pct))
+#    2027 Q1: same TD table, 3.3% annualized.
+ydisp_growth_q1_2027_pct <- 100 * ((1 + 3.3 / 100)^(1 / 4) - 1)
+#    2027 Q2: same TD table, 3.9% annualized.
+ydisp_growth_q2_2027_pct <- 100 * ((1 + 3.9 / 100)^(1 / 4) - 1)
+
+# 5b) Real rate gap, 2026 Q4 (enters 2027 Q1 lagged): overnight rate held at
+#     2.25% (our recommendation, conditional forecast) minus Q4 CPI inflation
+#     from Equation 6 by scenario; r* held at its last estimate.
+overnight_rate_q4 <- 2.25 * 28 / 92 + 2.50 * 64 / 92   # = 2.42, 2026 Q4 average
+overnight_rate_q1_2027 <- 2.50
+#    Policy rate path: the Bank of Canada raised its target from 2.25% to 2.50%
+#    on Oct 28, 2026, effective Oct 29 (28 days at 2.25%, 64 days at 2.50% in
+#    Q4), and is assumed to hold at 2.50% in 2027 Q1. Source:
+#    https://www.bankofcanada.ca/2026/10/fad-press-release-2026-10-28/
+
+# CPI inflation by scenario for 2026 Q4 and 2027 Q1, for the 2027 Q1 and Q2
+# real rate gaps (the gap enters lagged). Read from Equation 6's main path
+# (forecasts/eq6.csv, written by 07e_equation_6_selected_path.R) if it exists.
+# Otherwise: the selected Equation 6 Q4 baseline of 3.55% (Lara's levels_AR2
+# model, 07d), held for 2027 Q1. run_all.R runs this equation twice, so the
+# second pass always uses the final inflation path.
+read_cpi_path <- function(q) {
+  f <- file.path("forecasts", "eq6.csv")
+  if (file.exists(f)) {
+    d <- read_csv(f, show_col_types = FALSE) %>% filter(quarter == q)
+    v <- setNames(d$pi, d$scenario)[c("lower", "same", "higher")]
+    if (!anyNA(v)) {
+      cat("  ", q, " CPI inflation from forecasts/eq6.csv: ", paste(round(unname(v), 2), collapse = " / "), "\n", sep = "")
+      return(unname(v))
+    }
+  }
+  cat("  ", q, " CPI inflation: selected Equation 6 Q4 baseline, 3.55% (fallback)\n", sep = "")
+  c(3.55, 3.55, 3.55)
+}
+cpi_q4_by_scenario <- read_cpi_path("2026 Q4")
+cpi_q1_2027_by_scenario <- read_cpi_path("2027 Q1")
+
+# Saves the forecast path so Equations 5 to 7 can read it (forecasts/*.csv).
+# growth = 100 x quarterly log change; level in this equation's units.
+# Scenarios in the order lower, same, higher; Q3 is the same in all three.
+save_forecast <- function(dln_q3, level_q3, dln_q4, level_q4, dln_q1, level_q1,
+                          dln_q2, level_q2, file) {
+  dir.create("forecasts", showWarnings = FALSE)
+  scen <- c("lower", "same", "higher")
+  tibble(scenario = rep(scen, 4),
+         quarter  = rep(c("2026 Q3", "2026 Q4", "2027 Q1", "2027 Q2"), each = 3),
+         growth   = 100 * c(rep(dln_q3, 3), rep_len(dln_q4, 3), rep_len(dln_q1, 3),
+                            rep_len(dln_q2, 3)),
+         level    = c(rep(level_q3, 3), rep_len(level_q4, 3), rep_len(level_q1, 3),
+                      rep_len(level_q2, 3))) %>%
+    write_csv(file.path("forecasts", file))
+  cat("Saved forecasts/", file, " (2026 Q3 to 2027 Q2)\n", sep = "")
+}
 
 # 6) Canadian tariff on US goods (T^CAN)
 #    What happened in 2026 Q3: the Fiscal Monitor for July 2026 reports
@@ -704,11 +759,55 @@ if (any(is.na(needed))) {
         dln_c_lag1 = dlnc_q3
       )),
       growth_q4_pct = round(100 * dlnc_q4, 2),
-      c_real_q4     = c_real_q3 * exp(dlnc_q4)
-    ) %>%
-    select(scenario, tariff_q4, growth_q3_pct, c_real_q3, growth_q4_pct, c_real_q4)
+      c_real_q4     = c_real_q3 * exp(dlnc_q4),
+      # 2027 Q1: lagged real rate gap = Q4 (2.25% minus Q4 CPI inflation, by
+      # scenario); T^CAN unchanged from Q4; EPU unchanged (change = 0)
+      r_gap_q4      = (overnight_rate_q4 - rep_len(cpi_q4_by_scenario, n())) - last_obs$r_star,
+      dlnc_q1_27    = pmap_dbl(list(tariff_q4, r_gap_q4, dlnc_q4), function(t, g, lag)
+        predict_dlnc(
+          dln_ydisp  = log(1 + ydisp_growth_q1_2027_pct / 100),
+          r_gap_lag1 = g,
+          unc        = epu_q4 / 100,
+          d_unc      = 0,
+          tariff     = t,
+          dln_c_lag1 = lag
+        )),
+      growth_q1_27_pct = round(100 * dlnc_q1_27, 2),
+      c_real_q1_27  = c_real_q4 * exp(dlnc_q1_27),
+      # 2027 Q2: lagged real rate gap = 2027 Q1 (2.50% minus Q1 inflation)
+      r_gap_q1_27   = (overnight_rate_q1_2027 - rep_len(cpi_q1_2027_by_scenario, n())) - last_obs$r_star,
+      dlnc_q2_27    = pmap_dbl(list(tariff_q4, r_gap_q1_27, dlnc_q1_27), function(t, g, lag)
+        predict_dlnc(
+          dln_ydisp  = log(1 + ydisp_growth_q2_2027_pct / 100),
+          r_gap_lag1 = g,
+          unc        = epu_q4 / 100,
+          d_unc      = 0,
+          tariff     = t,
+          dln_c_lag1 = lag
+        )),
+      growth_q2_27_pct = round(100 * dlnc_q2_27, 2),
+      c_real_q2_27  = c_real_q1_27 * exp(dlnc_q2_27)
+    )
+  save_forecast(dlnc_q3, c_q3, forecast_table$dlnc_q4, forecast_table$c_real_q4,
+                forecast_table$dlnc_q1_27, forecast_table$c_real_q1_27,
+                forecast_table$dlnc_q2_27, forecast_table$c_real_q2_27, "eq3.csv")
 
-  cat("\n===== Forecast: real household consumption, 2026 Q3 and Q4 =====\n")
+  # For the 3-year projection (09_projection_2029.R): the final model and the
+  # 2027 Q2 values the projection starts from.
+  saveRDS(list(model          = m_final,
+               covid_zero     = covid_zero,
+               r_star         = last_obs$r_star,
+               unc            = epu_q4 / 100,
+               tariff         = setNames(forecast_table$tariff_q4, c("lower", "same", "higher")),
+               dln_c_last     = setNames(forecast_table$dlnc_q2_27, c("lower", "same", "higher")),
+               dln_ydisp_last = log(1 + ydisp_growth_q2_2027_pct / 100),
+               dln_ydisp_mean = mean(eq3$dln_ydisp, na.rm = TRUE)),
+          file.path("forecasts", "eq3_model.rds"))
+  forecast_table <- forecast_table %>%
+    select(scenario, tariff_q4, growth_q3_pct, c_real_q3, growth_q4_pct, c_real_q4,
+           growth_q1_27_pct, c_real_q1_27, growth_q2_27_pct, c_real_q2_27)
+
+  cat("\n===== Forecast: real household consumption, 2026 Q3 to 2027 Q2 =====\n")
   cat("Growth in % per quarter; levels in millions of chained 2017 CAD (annual rate)\n")
-  print(forecast_table)
+  print(forecast_table, width = Inf)
 }

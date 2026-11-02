@@ -53,9 +53,11 @@
 #   CPI-trim: Q3 = 1.87 (StatCan actual); Q4 = 07b_equation_6_core.R,
 #     2.32 / 2.31 / 2.31.
 # Textbook Taylor rule cross-check: neutral real rate 0.75%, the midpoint of
-#   the Bank of Canada's estimated nominal neutral range (2.25% to 3.25%,
-#   its annual neutral-rate assessment published in the April MPR) minus the
-#   2% target. Check the latest April MPR before submission.
+#   the Bank of Canada's estimated nominal neutral range, 2.25% to 3.25%
+#   (unchanged from 2025), minus the 2% target.
+#   Source: Bank of Canada Staff Analytical Paper 2026-21, "Assessing the US
+#   and Canadian neutral rates: 2026 update" (May 2026)
+#   https://www.bankofcanada.ca/2026/05/staff-analytical-paper-2026-21/
 # ------------------------------------------------------------
 
 # Run once per computer, then leave commented out
@@ -343,25 +345,55 @@ ggsave("plots/7_7A_fitted.png", p_fit, width = 8, height = 5, dpi = 300)
 # ============================================================
 
 # ============================================================
-# STEP 9: FORECAST 2026 Q3 AND Q4 BY TARIFF SCENARIO
+# STEP 9: FORECAST 2026 Q3 TO 2027 Q2 BY TARIFF SCENARIO
 # Q3 uses the actual Q2 policy rate as the lag; Q4 uses the actual Q3
-# rate if all three months are published (otherwise the Q3 prediction).
+# rate if all three months are published (otherwise the Q3 prediction);
+# 2027 Q1 uses the actual 2026 Q4 average after the Oct 28 hike (2.42%);
+# 2027 Q2 uses the 2027 Q1 prediction.
 # The result is the rate the Bank's past behaviour implies, which we
 # compare with our recommendation.
 # ============================================================
 
-scen <- tribble(
-  ~scenario, ~quarter,  ~pi,  ~pi_trim, ~x,
-  "lower",   "2026 Q3", 3.05, 1.87, -0.39,
-  "lower",   "2026 Q4", 3.03, 2.32, -0.03,
-  "same",    "2026 Q3", 3.05, 1.87, -0.39,
-  "same",    "2026 Q4", 3.06, 2.31, -0.35,
-  "higher",  "2026 Q3", 3.05, 1.87, -0.39,
-  "higher",  "2026 Q4", 3.09, 2.31, -1.09
-) %>% mutate(quarter = as.yearqtr(quarter), pi_gap = pi - pi_star, trim_gap = pi_trim - pi_star)
+# Inputs are read from the files the other equations save when they run:
+#   forecasts/eq5.csv (output gap, 06_equation_5.R),
+#   forecasts/eq6.csv (headline inflation, selected model, 07e_equation_6_selected_path.R),
+#   results/eq6/core_forecasts.csv (CPI-trim, 07b_equation_6_core.R).
+# If any is missing, the Oct 20-23 values typed in below are used (2026 Q3
+# and Q4 only).
+f5 <- "forecasts/eq5.csv"; f6 <- "forecasts/eq6.csv"; f6c <- "results/eq6/core_forecasts.csv"
+if (all(file.exists(c(f5, f6, f6c)))) {
+  g5 <- read_csv(f5, show_col_types = FALSE) %>% transmute(scenario, quarter, x = gap)
+  p6 <- read_csv(f6, show_col_types = FALSE) %>% transmute(scenario, quarter, pi)
+  t6 <- read_csv(f6c, show_col_types = FALSE) %>% filter(model == "cpi_trim") %>%
+    transmute(scenario, quarter, pi_trim = value)
+  scen <- g5 %>% inner_join(p6, by = c("scenario", "quarter")) %>%
+    inner_join(t6, by = c("scenario", "quarter")) %>%
+    filter(quarter %in% c("2026 Q3", "2026 Q4", "2027 Q1", "2027 Q2"))
+  cat("\nEquation 7 inputs read from", f5, ",", f6, "and", f6c, "\n")
+} else {
+  cat("\nForecast files missing: using the Oct 20-23 values (2026 Q3 and Q4 only).",
+      "Run 01 to 07b first for 2027 Q1.\n")
+  scen <- tribble(
+    ~scenario, ~quarter,  ~pi,  ~pi_trim, ~x,
+    "lower",   "2026 Q3", 3.05, 1.87, -0.39,
+    "lower",   "2026 Q4", 3.03, 2.32, -0.03,
+    "same",    "2026 Q3", 3.05, 1.87, -0.39,
+    "same",    "2026 Q4", 3.06, 2.31, -0.35,
+    "higher",  "2026 Q3", 3.05, 1.87, -0.39,
+    "higher",  "2026 Q4", 3.09, 2.31, -1.09)
+}
+scen <- scen %>% mutate(quarter = as.yearqtr(quarter), pi_gap = pi - pi_star,
+                        trim_gap = pi_trim - pi_star)
+print(scen %>% mutate(quarter = format(quarter, "%Y Q%q")) %>%
+        select(scenario, quarter, pi, pi_trim, x) %>% mutate(across(where(is.numeric), ~ round(.x, 2))))
 
 i_q2 <- policy_rate$i[policy_rate$quarter == as.yearqtr("2026 Q2")]
 i_q3 <- policy_rate$i[policy_rate$quarter == as.yearqtr("2026 Q3")]
+# 2026 Q4 average policy rate, now known: the Bank raised its target from
+# 2.25% to 2.50% on Oct 28, 2026, effective Oct 29 (28 days at 2.25%, 64 at
+# 2.50%). https://www.bankofcanada.ca/2026/10/fad-press-release-2026-10-28/
+i_q4_known <- 2.25 * 28 / 92 + 2.50 * 64 / 92
+current_rate <- 2.50
 if (length(i_q2) != 1) stop("2026 Q2 policy rate not available")
 cat("\nPolicy rate, 2026 Q2 average:", round(i_q2, 3),
     if (length(i_q3) == 1) paste("| 2026 Q3 average:", round(i_q3, 3)) else "| 2026 Q3 not complete", "\n")
@@ -373,7 +405,7 @@ predict_path <- function(model, label) {
     for (j in seq_len(nrow(path))) {
       nd <- bind_cols(path[j, ], as_tibble(covid_zero), as_tibble(elb_zero)); nd$i_lag1 <- prev
       out[j] <- as.numeric(predict(model, newdata = nd))
-      prev <- if (j == 1 && length(i_q3) == 1) i_q3 else out[j]
+      prev <- if (j == 1 && length(i_q3) == 1) i_q3 else if (j == 2) i_q4_known else out[j]
     }
     tibble(model = label, scenario = s, quarter = path$quarter, rule_rate = out)
   }))
@@ -393,15 +425,40 @@ taylor <- scen %>% transmute(
   pivot_longer(c(`Taylor, headline`, `Taylor, CPI-trim`), names_to = "model", values_to = "rule_rate")
 
 all_fc <- bind_rows(fc, taylor) %>%
-  mutate(vs_hold_bp = round(100 * (rule_rate - 2.25)))
+  mutate(vs_current_bp = round(100 * (rule_rate - current_rate)))
 write_csv(all_fc %>% mutate(quarter = format(quarter, "%Y Q%q")), "eq7_forecasts.csv")
 
-cat("\n===== Equation 7: policy rate implied by each rule, % (current rate 2.25%) =====\n")
+cat("\n===== Equation 7: policy rate implied by each rule, % (current rate 2.50% since Oct 29) =====\n")
 print(all_fc %>% transmute(model, scenario, quarter = format(quarter, "%Y Q%q"),
                            rule_rate = round(rule_rate, 2)) %>%
         pivot_wider(names_from = quarter, values_from = rule_rate), width = Inf)
-cat("\n===== 2026 Q4: rule rate minus our 2.25% hold, basis points =====\n")
-print(all_fc %>% filter(quarter == as.yearqtr("2026 Q4")) %>%
-        select(model, scenario, vs_hold_bp) %>%
-        pivot_wider(names_from = scenario, values_from = vs_hold_bp), width = Inf)
+cat("\n===== Rule rate minus the current 2.50%, basis points (2026 Q4 to 2027 Q2) =====\n")
+print(all_fc %>% filter(quarter >= as.yearqtr("2026 Q4")) %>%
+        transmute(model, quarter = format(quarter, "%Y Q%q"), scenario, vs_current_bp) %>%
+        pivot_wider(names_from = scenario, values_from = vs_current_bp), width = Inf, n = Inf)
+
+# Long-run destination of the final rule: where the rate settles once the
+# Bank has fully adjusted, holding each quarter's inflation and gap fixed.
+#   i_LR = neutral + [theta_pi/(1-rho)](pi - 2) + [theta_x/(1-rho)] x
+# Two neutral rates: the rule's own implied value, theta0/(1-rho), and the
+# Bank of Canada's 2026 neutral-range midpoint, 2.75% (Staff Analytical
+# Paper 2026-21, May 2026: 2.25% to 3.25%).
+# https://www.bankofcanada.ca/2026/05/staff-analytical-paper-2026-21/
+bf <- coef(m_final); rho_f <- bf[["i_lag1"]]
+lr_pi <- bf[["pi_gap"]] / (1 - rho_f); lr_x <- bf[["x"]] / (1 - rho_f)
+neutral_rule <- bf[["(Intercept)"]] / (1 - rho_f)
+lr <- scen %>% filter(quarter >= as.yearqtr("2026 Q4")) %>%
+  transmute(scenario, quarter = format(quarter, "%Y Q%q"),
+            `rule's own neutral` = neutral_rule + lr_pi * pi_gap + lr_x * x,
+            `BoC neutral 2.75%`  = 2.75 + lr_pi * pi_gap + lr_x * x)
+cat(sprintf("\n===== Long-run destination of the final rule, %% (rule's own neutral %.2f%%; long-run responses: inflation %.2f, gap %.2f) =====\n",
+            neutral_rule, lr_pi, lr_x))
+print(lr %>% mutate(across(where(is.numeric), ~ round(.x, 2))), width = Inf, n = Inf)
+cat("The inflation response is not significant on its own; treat these as a direction, not a target.\n")
+dir.create("forecasts", showWarnings = FALSE)
+# For the 3-year projection (09_projection_2029.R)
+saveRDS(list(model = m_final, covid_zero = covid_zero, elb_zero = elb_zero,
+             i_q3 = if (length(i_q3) == 1) i_q3 else NA_real_, i_q4 = i_q4_known),
+        file.path("forecasts", "eq7_model.rds"))
+write_csv(all_fc %>% mutate(quarter = format(quarter, "%Y Q%q")), file.path("forecasts", "eq7.csv"))
 cat("\nForecasts saved to eq7_forecasts.csv; plots saved to plots/7_*.png\n")

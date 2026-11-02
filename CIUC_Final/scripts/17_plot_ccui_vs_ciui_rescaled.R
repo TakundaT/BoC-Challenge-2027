@@ -105,12 +105,6 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
                date_labels = "%Y", expand = c(0, 0)) +
   labs(title    = "Consumer vs. Business Uncertainty",
        subtitle = "Uncertainty relative to pre-COVID norms, in standard deviations; quarterly, 2014Q4-2026Q3",
-       caption  = paste0(
-         "0 = each index's average level in its pre-COVID baseline; 1 = one typical (standard-deviation) swing in that baseline.\n",
-         "Baselines: consumer 2014Q4-2019Q4; business 2004Q1-2019Q4. The consumer line is rescaled for this chart only ",
-         "(divided by its baseline SD of ", sprintf("%.2f", ccui_sd), ") so both lines share a unit.\n",
-         "The two indices measure different things (consumer survey + news vs. news only). ",
-         "Latest business-index quarters use unreviewed WUI data."),
        x = NULL, y = "Standard deviations from baseline") +
   theme_minimal(base_family = deck_font) +
   theme(
@@ -129,8 +123,6 @@ p <- ggplot(plot_df, aes(date, value, color = series)) +
     legend.text        = element_text(size = 13, face = "bold", color = col_text),
     legend.key.width   = unit(24, "pt"),
     legend.margin      = margin(t = 6, b = 2),
-    plot.caption       = element_text(size = 9.5, color = col_muted, hjust = 0, lineheight = 1.15, margin = margin(t = 10)),
-    plot.caption.position = "plot",
     plot.margin        = margin(t = 16, r = 24, b = 12, l = 16),
     panel.background   = element_rect(fill = "white", color = NA),
     plot.background    = element_rect(fill = "white", color = NA)

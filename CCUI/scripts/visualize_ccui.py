@@ -5,6 +5,16 @@ import matplotlib.dates as mdates
 import pandas as pd
 from pathlib import Path
 
+plt.rcParams.update({
+    "font.size": 14,
+    "axes.titlesize": 18,
+    "axes.labelsize": 15,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 13,
+    "figure.titlesize": 20,
+})
+
 
 def load_inflation(path: str = "CCUI/data/raw/CPIStatsCan.csv") -> pd.DataFrame:
     """
@@ -60,19 +70,19 @@ def plot_ccui_and_components(df: pd.DataFrame, inflation_df: pd.DataFrame | None
         ax1_twin = ax1.twinx()
         ax1_twin.plot(inflation_df["date"], inflation_df["inflation"], linewidth=2.0,
                       color="#d62728", linestyle="-.", label="YoY Inflation (%)")
-        ax1_twin.set_ylabel("YoY Inflation (%)", fontsize=11, fontweight="bold", color="#d62728")
+        ax1_twin.set_ylabel("YoY Inflation (%)", fontsize=15, fontweight="bold", color="#d62728")
         ax1_twin.tick_params(axis="y", labelcolor="#d62728")
         ax1_twin.grid(False)
         
         # Combine legends from both axes
         lines1, labels1 = ax1.get_legend_handles_labels()
         lines2, labels2 = ax1_twin.get_legend_handles_labels()
-        ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=10)
+        ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=13)
     else:
-        ax1.legend(loc="upper left", fontsize=10)
+        ax1.legend(loc="upper left", fontsize=13)
     
-    ax1.set_ylabel("Index (0-100)", fontsize=11, fontweight="bold")
-    ax1.set_title("Canadian Consumer Uncertainty Index (CCUI) vs Inflation", fontsize=13, fontweight="bold")
+    ax1.set_ylabel("Index (0-100)", fontsize=15, fontweight="bold")
+    ax1.set_title("Canadian Consumer Uncertainty Index (CCUI) vs Inflation", fontsize=18, fontweight="bold")
     ax1.grid(True, alpha=0.3)
     ax1.set_ylim([0, 100])
 
@@ -81,11 +91,11 @@ def plot_ccui_and_components(df: pd.DataFrame, inflation_df: pd.DataFrame | None
     ax2.plot(df["date"], df["income_expectation"], label="Income Expectation", linewidth=1.5)
     ax2.plot(df["date"], df["financial_outlook"], label="Financial Outlook", linewidth=1.5)
 
-    ax2.set_xlabel("Date", fontsize=11, fontweight="bold")
-    ax2.set_ylabel("Component Value", fontsize=11, fontweight="bold")
+    ax2.set_xlabel("Date", fontsize=15, fontweight="bold")
+    ax2.set_ylabel("Component Value", fontsize=15, fontweight="bold")
     ax2.set_title("CSCE Uncertainty Indicator Components (BoC Survey of Consumer Expectations)",
-                  fontsize=13, fontweight="bold")
-    ax2.legend(loc="best", fontsize=9)
+                  fontsize=18, fontweight="bold")
+    ax2.legend(loc="best", fontsize=13)
     ax2.grid(True, alpha=0.3)
 
     ax2.xaxis.set_major_locator(mdates.YearLocator(2))

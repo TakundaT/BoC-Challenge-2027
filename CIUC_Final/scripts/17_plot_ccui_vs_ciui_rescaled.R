@@ -75,7 +75,7 @@ col_muted   <- "#64748B"
 # integer values keep multi-line labels flush with each other.
 events <- tribble(
   ~date,         ~label,                              ~hjust, ~y,
-  "2020-04-01",  "COVID-19",                           0,    12.4,
+  "2020-01-01",  "COVID-19",                           0,    12.4,
   "2022-01-01",  "Start of\ntightening\ncycle",         1,    10.1,
   "2022-04-01",  "Inflation\nsurge",                   0,    12.2,
   "2025-01-01",  "Trade/tariff\nuncertainty episode",  1,    10.1

@@ -3,6 +3,8 @@
 # Equation 3: Real Household Consumption
 #
 #   dln C_t = k0 + k1 dln Y_t^disp - k2 (r_{t-1} - r*_{t-1}) - k3 UNC_t
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
 #             - k4 T_t^CAN + k5 dln C_{t-1} + e_t
 #
 # C      = real household final consumption expenditure

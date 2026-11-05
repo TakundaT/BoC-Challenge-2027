@@ -5,6 +5,8 @@
 # bilateral tariff data from the BoC challenge repo and larger fonts.
 # ==============================================================================
 
+source("PresentationPlotScripts/consistent_plot_style.R")
+
 suppressPackageStartupMessages({
   library(dplyr)
   library(tidyr)
@@ -51,9 +53,7 @@ plot_df <- bind_rows(us_tariff, can_tariff) %>%
   )
 
 # 2. Theme and palette --------------------------------------------------------
-# Match the deck look: deep blue frame, maroon/amber lines, pale grey background.
-maroon <- "#7a1425"
-amber <- "#d77d1b"
+# Match the deck look using the shared presentation-style helper.
 frame_blue <- "#0a5ea8"
 axis_blue <- "#1a2e46"
 text_blue <- "#1f2f43"
@@ -78,8 +78,10 @@ p <- ggplot(plot_df, aes(x = date, y = rate, colour = series)) +
   geom_line(linewidth = 2.3, lineend = "round", linejoin = "round") +
   geom_hline(yintercept = 0, linewidth = 1.1, color = axis_blue) +
   scale_colour_manual(
-    values = c("U.S. Effective Tariff" = maroon,
-               "Canadian Counter-Tariff" = amber)
+    values = c(
+      "U.S. Effective Tariff" = bc_line_palette[["blue"]],
+      "Canadian Counter-Tariff" = bc_line_palette[["orange"]]
+    )
   ) +
   scale_x_date(
     limits = c(as.Date("2020-01-01"), as.Date("2026-06-01")),
@@ -100,20 +102,20 @@ p <- ggplot(plot_df, aes(x = date, y = rate, colour = series)) +
     y = "Effective rate (%)",
     colour = NULL
   ) +
-  theme_minimal(base_size = 20, base_family = "sans") +
+  bc_theme(base_size = 20, base_family = "sans") +
   theme(
     plot.title = element_text(
-      size = 31, face = "bold", color = text_blue,
-      hjust = 0, margin = margin(b = 6)
+      size = 34, face = "bold", color = text_blue,
+      hjust = 0, margin = margin(b = 8)
     ),
     plot.subtitle = element_text(
-      size = 19, color = muted, hjust = 0, margin = margin(b = 18)
+      size = 22, color = muted, hjust = 0, margin = margin(b = 18)
     ),
     axis.title.y = element_text(
-      size = 20, face = "bold", color = text_blue,
+      size = 22, face = "bold", color = text_blue,
       margin = margin(r = 12)
     ),
-    axis.text = element_text(size = 15, color = text_blue, face = "bold"),
+    axis.text = element_text(size = 17, color = text_blue, face = "bold"),
     axis.line.x = element_line(color = axis_blue, linewidth = 1.2),
     axis.line.y = element_line(color = axis_blue, linewidth = 1.2),
     axis.ticks = element_line(color = axis_blue, linewidth = 1.1),
@@ -121,8 +123,8 @@ p <- ggplot(plot_df, aes(x = date, y = rate, colour = series)) +
     panel.grid.major.x = element_line(color = "#cfd8e3", linewidth = 0.7),
     panel.grid.minor = element_blank(),
     panel.grid.major.y = element_line(color = "#dfe7ee", linewidth = 0.8),
-    panel.background = element_rect(fill = "#f3f6f9", colour = frame_blue, linewidth = 2.3),
-    plot.background = element_rect(fill = "white", colour = frame_blue, linewidth = 2.6),
+    panel.background = element_rect(fill = "#f3f6f9", colour = NA, linewidth = 0),
+    plot.background = element_rect(fill = "white", colour = NA, linewidth = 0),
     legend.position = "bottom",
     legend.direction = "horizontal",
     legend.justification = "center",
@@ -130,7 +132,7 @@ p <- ggplot(plot_df, aes(x = date, y = rate, colour = series)) +
     legend.margin = margin(t = 10, b = 2),
     legend.key.width = unit(28, "pt"),
     legend.key.height = unit(14, "pt"),
-    legend.text = element_text(size = 17, face = "bold", color = text_blue),
+    legend.text = element_text(size = 20, face = "bold", color = text_blue),
     plot.margin = margin(t = 16, r = 18, b = 14, l = 16)
   ) +
   guides(colour = guide_legend(override.aes = list(linewidth = 2.8)))
@@ -138,7 +140,7 @@ p <- ggplot(plot_df, aes(x = date, y = rate, colour = series)) +
 # Add a blue outline around the whole chart area to echo the deck styling.
 # This is applied on the saved file, not on the graphics window.
 
-out_dir <- file.path(repo_root, "plots")
+out_dir <- file.path(repo_root, "plots", "Presentation Plots")
 if (!dir.exists(out_dir)) dir.create(out_dir, recursive = TRUE)
 
 out_file <- file.path(out_dir, "effective_bilateral_tariff_presentation.png")

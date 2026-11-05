@@ -3,6 +3,8 @@
 # Matches the team's R libraries and the professor's nine-step workflow.
 # Run from the repository root: source("07_equation_6.R")
 #
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 # Install once:
 # install.packages(c("dplyr","tidyr","readr","ggplot2","zoo",
 #                    "tseries","lmtest","sandwich","urca"))

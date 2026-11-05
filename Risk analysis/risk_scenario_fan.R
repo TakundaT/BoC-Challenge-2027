@@ -4,6 +4,9 @@
 # All scenarios START FROM THE SAME POINT (latest actual inflation) and
 # diverge afterwards. Shocks are SUSTAINED for SUSTAIN_Q quarters.
 # Uses the Eq. 6 specification fit on data/eq6_quarterly.csv.
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 # Run from repo root: source("Risk analysis/risk_scenario_fan.R")
 # Output: output/risk_analysis/fig5_risk_fan_sustained.png (+ csv)
 # ============================================================

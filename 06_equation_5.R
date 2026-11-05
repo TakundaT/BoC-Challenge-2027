@@ -3,6 +3,8 @@
 # Equation 5: Output Gap (IS curve)
 #
 #   x_t = d0 + d1 x_{t-1} + d2 dln C_t + d3 dln I_t + d4 dln G_t
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
 #         + d5 dln X_t - d6 dln M_t + e_t
 #
 # x  = output gap (% of potential GDP), Bank of Canada MPR estimate

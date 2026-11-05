@@ -3,6 +3,8 @@
 # Equation 2: Real Business Investment
 #
 #   dln I_t = g0 + g1 dln Y_{t-1} - g2 (r_{t-1} - r*_{t-1}) - g3 UNC_t
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
 #             - g4 T_t^US + g5 dln P_t^oil + g6 dln I_{t-1} + e_t
 #
 # I     = real business investment (non-residential structures,

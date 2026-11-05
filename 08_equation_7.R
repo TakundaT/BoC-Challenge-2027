@@ -4,6 +4,8 @@
 #
 #   i_t = theta0 + rho i_{t-1} + theta_pi (pi_t - pi*) + theta_x x_t + e_t
 #
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 # i   = Bank of Canada policy rate (target for the overnight rate), %
 # pi  = CPI inflation, y/y % change of the quarterly-average CPI
 #       (the same definition as Equation 6)

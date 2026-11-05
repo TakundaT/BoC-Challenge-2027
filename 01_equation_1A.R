@@ -3,6 +3,8 @@
 # Equation 1A: Canadian Exports to the United States
 #
 #   dln X_t = a0 + a1 dln Y_t^US - a2 dln q_{t-1} - a3 T_t^US
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
 #             + a4 dln X_{t-1} + e_t
 #
 # Steps follow the course slides:

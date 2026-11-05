@@ -3,6 +3,8 @@
 # Equations 4A and 4B: Canadian Imports
 #
 # 4A: dln M_t^US  = m0 + m1 dln Y_t + m2 dln q_t - m3 T_t^CAN + m4 dln M_{t-1}^US  + e_t
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
 # 4B: dln M_t^ALT = z0 + z1 dln Y_t + z2 dln q_t + z3 T_t^CAN + z4 dln M_{t-1}^ALT + e_t
 #
 # M^US   = real merchandise imports from the US

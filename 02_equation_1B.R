@@ -3,6 +3,8 @@
 # Equation 1B: Canadian Exports to Non-US Markets
 #
 #   dln X_t^ALT = g0 + g1 dln FD_t^ALT - g2 dln q_{t-1} + g3 T_t^US
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
 #                 + g4 dln X_{t-1}^ALT + e_t
 #
 # X^ALT  = real Canadian merchandise exports to all countries except the US

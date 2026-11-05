@@ -3,6 +3,9 @@
 # Risk analysis: oil and tariff/import-cost inflation risk visuals
 # Uses the Eq. 6 specification:
 #   pi_t = b0 + b1 pi_(t-1) + b2 pi_e_t + b3 gap_(t-1) + b4 dln oil_t
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 #          + b5 dln q_(t-1) + b6 dln import_t + b7 sc_t
 # Input: data/eq6_quarterly.csv (levels; columns quarter,pi,pi_e,output_gap,
 #        oil_price,q_real,import_price,sc). Growth rates = 100*dlog.

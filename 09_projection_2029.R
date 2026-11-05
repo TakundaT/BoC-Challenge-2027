@@ -3,6 +3,8 @@
 # 09: Three-year projection, 2026 Q3 to 2029 Q2, quarterly:
 #     headline CPI inflation, output gap and policy rate, by tariff scenario
 #
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 # 2026 Q3 to 2027 Q2 come from the equation scripts (forecasts/eq5.csv,
 # eq6.csv). This script extends them 8 more quarters (2027 Q3 to 2029 Q2) by
 # running Equations 2, 3, 5, 6 and 7 together, one quarter at a time:

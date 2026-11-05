@@ -5,6 +5,8 @@
 # axis labels and large slide-friendly typography.
 # ==============================================================================
 
+source("PresentationPlotScripts/consistent_plot_style.R")
+
 suppressPackageStartupMessages({
   library(dplyr)
   library(tidyr)
@@ -110,8 +112,6 @@ plot_df <- bind_rows(us_real, non_us_real) %>%
   mutate(series = factor(series, levels = c("United States", "Non-U.S. Markets")))
 
 # 4. Plot styling --------------------------------------------------------------
-maroon <- "#7a1425"
-amber <- "#d77d1b"
 frame_blue <- "#0a5ea8"
 axis_blue <- "#1a2e46"
 text_blue <- "#1f2f43"
@@ -121,8 +121,10 @@ panel_fill <- "#edf3f7"
 p <- ggplot(plot_df, aes(x = as.Date(as.yearqtr(quarter)), y = value, fill = series)) +
   geom_col(position = position_dodge(width = 90), width = 60, colour = "transparent") +
   scale_fill_manual(
-    values = c("United States" = maroon,
-               "Non-U.S. Markets" = amber)
+    values = c(
+      "United States" = bc_palette[["blue"]],
+      "Non-U.S. Markets" = bc_palette[["orange"]]
+    )
   ) +
   scale_x_date(
     limits = c(as.Date("2019-12-01"), as.Date("2026-06-01")),
@@ -143,14 +145,14 @@ p <- ggplot(plot_df, aes(x = as.Date(as.yearqtr(quarter)), y = value, fill = ser
     y = "Billions of 2017 CAD",
     fill = NULL
   ) +
-  theme_minimal(base_size = 20, base_family = "sans") +
+  bc_theme(base_size = 20, base_family = "sans") +
   theme(
     plot.title = element_text(
       size = 30, face = "bold", color = text_blue,
       hjust = 0, margin = margin(b = 6)
     ),
     plot.subtitle = element_text(
-      size = 19, color = muted, hjust = 0, margin = margin(b = 18)
+      size = 20, color = muted, hjust = 0, margin = margin(b = 18)
     ),
     axis.title.y = element_text(
       size = 20, face = "bold", color = text_blue,
@@ -164,8 +166,8 @@ p <- ggplot(plot_df, aes(x = as.Date(as.yearqtr(quarter)), y = value, fill = ser
     panel.grid.major.x = element_line(color = "#cfd8e3", linewidth = 0.7),
     panel.grid.minor = element_blank(),
     panel.grid.major.y = element_line(color = "#dfe7ee", linewidth = 0.8),
-    panel.background = element_rect(fill = "#f3f6f9", colour = frame_blue, linewidth = 2.3),
-    plot.background = element_rect(fill = "white", colour = frame_blue, linewidth = 2.6),
+    panel.background = element_rect(fill = "#f3f6f9", colour = NA, linewidth = 0),
+    plot.background = element_rect(fill = "white", colour = NA, linewidth = 0),
     legend.position = "bottom",
     legend.direction = "horizontal",
     legend.justification = "center",
@@ -173,13 +175,13 @@ p <- ggplot(plot_df, aes(x = as.Date(as.yearqtr(quarter)), y = value, fill = ser
     legend.margin = margin(t = 10, b = 2),
     legend.key.width = unit(28, "pt"),
     legend.key.height = unit(14, "pt"),
-    legend.text = element_text(size = 17, face = "bold", color = text_blue),
+    legend.text = element_text(size = 20, face = "bold", color = text_blue),
     plot.margin = margin(t = 16, r = 18, b = 14, l = 16)
   ) +
   guides(fill = guide_legend(override.aes = list(width = 0.8)))
 
 # 5. Save --------------------------------------------------------------------
-out_dir <- file.path(getwd(), "plots")
+out_dir <- file.path(getwd(), "plots", "Presentation Plots")
 if (!dir.exists(out_dir)) dir.create(out_dir, recursive = TRUE)
 out_file <- file.path(out_dir, "canadian_real_merchandise_exports_presentation.png")
 

@@ -3,6 +3,9 @@
 # 10: Model fit, actual vs fitted, for the two equations behind the
 #     recommendation:
 #   Left:  headline CPI inflation, selected Equation 6 (same model and
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 #          sample as 07e: 2001 Q3 to 2026 Q2), re-estimated here from
 #          data/eq6_quarterly_extended.csv (Lara's file; sources in
 #          README_eq6_history.md)
@@ -10,7 +13,7 @@
 #          read from forecasts/eq7_model.rds, which 08_equation_7.R saves
 # Shaded: quarters covered by dummies in Equation 7 (2009 Q2 to 2010 Q2,
 # 2020 Q2 to 2022 Q2), where the fit is exact by construction.
-# Output: plots/10_model_fit.png
+# Output: plots/Presentation Plots/10_model_fit.png
 # Run from the repository root after 08_equation_7.R. Base R only.
 # ============================================================
 
@@ -45,8 +48,9 @@ cat(sprintf("Equation 7: R2 %.2f, RMSE %.2f pts (%d quarters, %s to %s)\n", summ
             rmse(i_actual, i_fit), nrow(mf), format(min(t7)), format(max(t7))))
 
 # --- Chart -----------------------------------------------------
-dir.create("plots", showWarnings = FALSE)
-png("plots/10_model_fit.png", width = 2600, height = 1150, res = 220)
+out_dir <- file.path("plots", "Presentation Plots")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+png(file.path(out_dir, "10_model_fit.png"), width = 2600, height = 1150, res = 220)
 par(mfrow = c(1, 2), mar = c(4, 4.2, 4, 1.2), family = "sans")
 shade <- function(ylim) {
   for (w in list(c(2009.25, 2010.25), c(2020.25, 2022.25)))
@@ -69,4 +73,4 @@ mtext(sprintf("R-squared %.2f | typical miss %.2f pts | shaded: lower-bound and 
               rmse(i_actual, i_fit)), side = 3, adj = 0, line = 0.3, cex = 0.8, col = "grey35")
 legend("topright", c("Actual", "Model fit"), col = c("grey45", "#1F3550"), lwd = 2, lty = c(1, 2), bty = "n", cex = 0.85)
 dev.off()
-cat("Saved plots/10_model_fit.png\n")
+cat("Saved ", file.path(out_dir, "10_model_fit.png"), "\n", sep = "")

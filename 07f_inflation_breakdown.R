@@ -3,6 +3,9 @@
 # 07f: Why is Q4 2026 inflation so high? Contribution of each driver
 #
 # Uses the SELECTED Equation 6 (same model and sample as 07e:
+#
+source("PresentationPlotScripts/consistent_plot_style.R")
+#
 # two inflation lags, BOS expectations, 2001 Q3 to 2026 Q2) and asks
 # how far each input in the 2026 Q4 forecast sits from its sample
 # average. Each bar = coefficient x (Q4 input - sample average), in

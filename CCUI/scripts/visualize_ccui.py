@@ -415,7 +415,7 @@ def run_correlations(macro: pd.DataFrame, output_dir: str | None = FIG_DIR,
 
 
 if __name__ == "__main__":
-    from build_ccui import (
+    from build_ccuiv2 import (
         build_ccui,
         build_csce_components,
         load_epu,

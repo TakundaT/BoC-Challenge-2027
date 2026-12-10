@@ -1,9 +1,9 @@
 """
 Real-time (vintage-consistent) CCUI.
 
-Same two components and 50/50 weights as build_ccui.py (CSCE household risk
+Same two components and 50/50 weights as build_ccuiv2.py (CSCE household risk
 and EPU); only the standardization and vintage handling differ. Fixes three
-issues in build_ccui.py:
+issues in build_ccuiv2.py:
   1. Look-ahead bias: z-scores use only data available up to each quarter
      (expanding window), or a FIXED baseline period (never revised).
   2. Revisions: no full-sample min-max rescale. Index = 100 + 10 * z,
@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from build_ccui import (
+from build_ccuiv2 import (
     CCUI_WEIGHTS,
     HOUSEHOLD_RISK_WEIGHTS,
     PROCESSED_DIR,

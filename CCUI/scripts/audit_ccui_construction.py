@@ -18,7 +18,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_ccui_adjusted import BASE_END, BASE_SCALE, BASE_START  # noqa: E402
-from build_ccui import CCUI_WEIGHTS, zscore  # noqa: E402
+from build_ccuiv2 import CCUI_WEIGHTS, zscore  # noqa: E402
 
 PROCESSED_DIR = Path("CCUI/data/processed")
 EPU_FILE = Path("CCUI/data/raw/epu_index.csv")

@@ -27,7 +27,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from build_ccui import build_ccui, load_epu, minmax_100, zscore
+from build_ccuiv2 import build_ccui, load_epu, minmax_100, zscore
 from data_cleaning import clean_data, extract_aggregate_variables
 from data_import import load_data
 from visualize_ccui import (

@@ -35,7 +35,7 @@ CCUI/
 ```
 
 ## Core index formula
-The survey side of the CCUI is a household income risk subindex (`scripts/build_ccui.py`), built from CES columns
+The survey side of the CCUI is a household income risk subindex (`scripts/build_ccuiv2.py`), built from CES columns
 `CES_C2_UNCERTAINTY_SHORT_TERM`, `CES_C4A_LOSE_JOB_Y/P/S` and `CES_C4A_FIND_JOB_Y/P/S`
 (renamed in `scripts/data_cleaning.py` to `inflation_uncertainty_short`, `lose_job_y/p/s`, `find_job_y/p/s`;
 `CES_C3_NEXT_12`/`CES_C3_PAST_12` are carried along as `wage_growth_next_12/past_12` if present):

@@ -21,9 +21,9 @@ import numpy as np
 import pandas as pd
 
 try:
-    from build_ccui import CCUI_Z_COLS, build_ccui, load_epu
+    from build_ccuiv2 import CCUI_Z_COLS, build_ccui, load_epu
 except ImportError:
-    from CCUI.scripts.build_ccui import CCUI_Z_COLS, build_ccui, load_epu
+    from CCUI.scripts.build_ccuiv2 import CCUI_Z_COLS, build_ccui, load_epu
 
 FIGURES_DIR = Path("CCUI/output/figures")
 TABLES_DIR = Path("CCUI/output/tables")

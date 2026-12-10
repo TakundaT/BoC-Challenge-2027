@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_ccui import HOUSEHOLD_RISK_WEIGHTS, load_epu  # noqa: E402
+from build_ccuiv2 import HOUSEHOLD_RISK_WEIGHTS, load_epu  # noqa: E402
 from build_ccui_adjusted import BASE_END, BASE_START, build_realtime_ccui  # noqa: E402
 from data_cleaning import clean_data, extract_aggregate_variables  # noqa: E402
 from data_import import load_data  # noqa: E402

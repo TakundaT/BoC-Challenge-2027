@@ -8,18 +8,18 @@ Eq. 3 comparison window: 2014Q1 to 2026Q2 (CCUI effective from 2014Q4). Flag thr
 
 - CSCE source: CCUI/data/processed/ccui_old_vs_new.csv: csce_raw_old (z-scored here; csce_z not saved)
 - EPU source: CCUI/data/processed/ccui_old_vs_new.csv: epu_z (log EPU, CCUI/data/raw/epu_index.csv)
-- CSCE standardization window: 2014Q4 to 2026Q2 (full sample: all rows of the saved series)
-- EPU standardization window: 2014Q4 to 2026Q2 (full sample: all rows of the saved series)
+- CSCE standardization window: 2014Q4 to 2026Q3 (full sample: all rows of the saved series)
+- EPU standardization window: 2014Q4 to 2026Q3 (full sample: all rows of the saved series)
 - Final composite: 0.5*z_csce + 0.5*z_epu (nominal; build_ccui.CCUI_WEIGHTS = [0.5, 0.5]); final UNC = min-max rescale of composite to 0-100
 - Applied weights (OLS-implied): CSCE 0.5000, EPU 0.5000 (max abs residual 0)
 
 | component | z mean (window) | z sd (window) | raw mean used | raw sd used | Eq3 z mean | Eq3 z sd | var(0.5*z) | share of sum | share of composite var |
 |---|---|---|---|---|---|---|---|---|---|
-| csce | -0.0000 | 1.0000 | 0.0000 | 0.7681 | -0.0000 | 1.0000 | 0.2500 | 0.5000 | 0.5000 |
-| epu | -0.0000 | 1.0000 | 5.7777 | 0.5095 | -0.0000 | 1.0000 | 0.2500 | 0.5000 | 0.5000 |
+| csce | -0.0000 | 1.0000 | -0.0000 | 0.7673 | -0.0123 | 1.0071 | 0.2536 | 0.5137 | 0.5091 |
+| epu | 0.0000 | 1.0000 | 5.7961 | 0.5199 | -0.0354 | 0.9799 | 0.2401 | 0.4863 | 0.4909 |
 
-- Eq3 window correlation CSCE vs EPU: 0.5114
-- Eq3 window correlation UNC vs EPU (standardized): 0.8693; vs raw EPU index: 0.8353
+- Eq3 window correlation CSCE vs EPU: 0.5105
+- Eq3 window correlation UNC vs EPU (standardized): 0.8652; vs raw EPU index: 0.8313
 - Quarters with UNC but a missing component: 0 (none)
 
 ## unc_ccui_realtime
@@ -46,18 +46,18 @@ Note: pre-standardized series were used for CSCE; the raw mean/sd behind that z-
 
 - CSCE source: CCUI/data/processed/ccui_old_vs_new.csv: household_risk_z (pre-standardized)
 - EPU source: CCUI/data/processed/ccui_old_vs_new.csv: epu_z (pre-standardized, log EPU)
-- CSCE standardization window: 2014Q4 to 2026Q2 (full sample: all rows of the saved series)
-- EPU standardization window: 2014Q4 to 2026Q2 (full sample: all rows of the saved series)
+- CSCE standardization window: 2014Q4 to 2026Q3 (full sample: all rows of the saved series)
+- EPU standardization window: 2014Q4 to 2026Q3 (full sample: all rows of the saved series)
 - Final composite: 0.5*z_csce + 0.5*z_epu (nominal; build_ccui.CCUI_WEIGHTS = [0.5, 0.5]); final UNC = min-max rescale of composite to 0-100
 - Applied weights (OLS-implied): CSCE 0.5000, EPU 0.5000 (max abs residual 0)
 
 | component | z mean (window) | z sd (window) | raw mean used | raw sd used | Eq3 z mean | Eq3 z sd | var(0.5*z) | share of sum | share of composite var |
 |---|---|---|---|---|---|---|---|---|---|
-| csce | 0.0000 | 1.0000 | 0.0000 | 0.6486 | 0.0000 | 1.0000 | 0.2500 | 0.5000 | 0.5000 |
-| epu | -0.0000 | 1.0000 | 5.7777 | 0.5095 | -0.0000 | 1.0000 | 0.2500 | 0.5000 | 0.5000 |
+| csce | 0.0000 | 1.0000 | 0.0000 | 0.6535 | -0.0273 | 0.9925 | 0.2463 | 0.5064 | 0.5043 |
+| epu | 0.0000 | 1.0000 | 5.7961 | 0.5199 | -0.0354 | 0.9799 | 0.2401 | 0.4936 | 0.4957 |
 
-- Eq3 window correlation CSCE vs EPU: 0.5030
-- Eq3 window correlation UNC vs EPU (standardized): 0.8669; vs raw EPU index: 0.8708
+- Eq3 window correlation CSCE vs EPU: 0.4987
+- Eq3 window correlation UNC vs EPU (standardized): 0.8638; vs raw EPU index: 0.8686
 - Quarters with UNC but a missing component: 0 (none)
 
 ## Warnings

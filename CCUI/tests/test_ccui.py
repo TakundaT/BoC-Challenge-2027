@@ -1,4 +1,6 @@
 import sys
+import os
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from build_ccui import (  # noqa: E402
+from build_ccuiv2 import (  # noqa: E402
     CCUI_WEIGHTS,
     REQUIRED_RISK_COLS,
     build_ccui,
@@ -65,7 +67,7 @@ def test_higher_find_job_lowers_risk():
 
 
 def test_weights_and_output_columns(tmp_path, monkeypatch):
-    import build_ccui as module
+    import build_ccuiv2 as module
     assert abs(sum(CCUI_WEIGHTS.values()) - 1) < 1e-9
     assert CCUI_WEIGHTS == {"household_risk_z": 0.5, "epu_z": 0.5}
     survey = make_survey()
@@ -102,3 +104,16 @@ def test_audit_recovers_nominal_weights_and_flags_window_mismatch():
     d.loc[0, "epu"] = np.nan
     _, flags = audit_variant("v", spec)
     assert any("missing" in f for f in flags)
+
+
+def test_adjusted_imports_from_scripts_directory_without_repo_on_path(tmp_path):
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "import sys; sys.path.insert(0, sys.argv[1]); import build_ccui_adjusted",
+         str(scripts)],
+        cwd=tmp_path, env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr

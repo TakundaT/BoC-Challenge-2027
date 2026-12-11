@@ -51,6 +51,25 @@ Outputs in `data/processed/`: `csce_components.csv` (raw/aggregate/standardized 
 `household_risk_index`) and `ccui_index.csv` (`date, household_risk_raw, household_risk_index, household_risk_z,
 epu_z, ccui_raw, ccui`). A missing required CES column raises an error listing it.
 
+## Consumption forecast evaluation
+
+After generating the v2 full-sample and real-time index files, run from the repository root:
+
+```bash
+python CCUI/scripts/evaluate_ccui_consumption_forecast.py
+```
+
+The evaluation compares expanding-window and fixed-baseline household-risk CCUI v2
+against a consumption-only baseline at one, two and four quarters, on common
+forecast dates. It assumes a one-quarter CCUI publication lag and scores forecasts
+only after the fixed calibration period. The full-sample v2 index is used only in
+descriptive regressions because its scaling uses the full sample.
+
+Results and figures are saved under `CCUI/output/tables/` and `CCUI/output/figures/`
+with `ccui_v2_consumption_` prefixes. Some comparisons may have too few observations.
+This is a current-vintage pseudo-out-of-sample exercise, not a reconstruction of
+historical data releases or revisions; the publication lag is an assumption.
+
 ## VS Code setup
 1. Open the repo in VS Code.
 2. Open a terminal in the project root.

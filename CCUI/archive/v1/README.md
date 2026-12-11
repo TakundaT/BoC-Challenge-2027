@@ -12,3 +12,7 @@ locations. The archive is not yet a self-contained runnable pipeline.
 
 The saved forecast tables and figures evaluate the historical v1 inputs, not
 the household-risk v2 index.
+
+`README_original.md` and `tests/test_ccui.R` preserve older project-starter
+material from the same commit, not the documented v1 formula. They reference
+placeholder scripts and data that are not present, and are not runnable.

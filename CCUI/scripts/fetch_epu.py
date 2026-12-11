@@ -45,9 +45,21 @@ def resample_to_quarterly(df: pd.DataFrame, value_col: str = "epu_index") -> pd.
     """
     Resample monthly data to quarterly averages, aligned to quarter-start dates
     (e.g., 2014-10-01), matching the survey dates.
+
+    Only quarters with all 3 monthly observations are kept, so a partial
+    quarter (e.g., October alone) is never reported as a quarterly value.
     """
     df = df.copy().set_index("date")
-    quarterly = df[[value_col]].resample("QS").mean()
+    resampled = df[value_col].resample("QS")
+    quarterly = pd.DataFrame({value_col: resampled.mean(), "n_months": resampled.count()})
+
+    incomplete = quarterly[quarterly["n_months"] < 3]
+    if not incomplete.empty:
+        print(
+            "Dropping incomplete quarters (fewer than 3 months): "
+            + ", ".join(f"{d.date()} ({n} month(s))" for d, n in incomplete["n_months"].items())
+        )
+    quarterly = quarterly[quarterly["n_months"] == 3].drop(columns="n_months")
     quarterly = quarterly.reset_index()
     quarterly.columns = ["date", value_col]
     return quarterly

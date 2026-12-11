@@ -1,15 +1,17 @@
 """
-Evaluate whether CCUI helps forecast real household consumption growth.
+Evaluate whether household-risk CCUI v2 helps forecast real consumption growth.
 
 Part 1 (in-sample): predictive regressions  y_{t+h} = a + b1*y_t + b2*y_{t-1} + g*CCUI_t
 Part 2 (out-of-sample): expanding-window forecasts, baseline AR(LAGS) vs AR + CCUI
 
 Design notes
 - Target: real q/q annualized consumption growth in quarter t+h (single quarter, not cumulative).
-- CCUI_LAG: the CSCE is released a quarter late, so by default the CCUI "known at t"
-  is the value for quarter t-1 (set CCUI_LAG = 0 for the contemporaneous version).
-- No leakage: a forecast made at origin t is estimated only on rows i <= t-h,
-  whose targets were already observed at t.
+- The CCUI is lagged one quarter as an approximation to publication timing.
+- Forecast regressions use targets dated no later than their forecast origin.
+- Fixed-base forecasts start after the 2014Q4-2019Q4 calibration period.
+- The full-sample v2 index is descriptive only: its standardization uses future data.
+- This is a current-vintage, pseudo-out-of-sample exercise, not a reconstruction
+  of historical data releases or revisions.
 - All models are scored on the SAME forecast dates so RMSEs are comparable.
 - Ex-COVID: drops any row whose lags, origin or target quarter touch the COVID window,
   from both estimation and evaluation.
@@ -32,49 +34,63 @@ plt.rcParams.update({
     "figure.titlesize": 20,
 })
 
-try:
-    from visualize_realtime_vs_original import COVID, load_consumption
-except ModuleNotFoundError:   # your current filename has the "realitime" spelling
-    from visualize_realitime_vs_original import COVID, load_consumption
+from build_ccui_adjusted import BASE_END
+from visualize_ccui import COVID, load_consumption
 
 RAW_DIR = Path("CCUI/data/raw")
 PROCESSED_DIR = Path("CCUI/data/processed")
 FIG_DIR = Path("CCUI/output/figures")
+TABLE_DIR = Path("CCUI/output/tables")
 
 ORIG_FILE = PROCESSED_DIR / "ccui_index.csv"
 EXPANDING_FILE = PROCESSED_DIR / "ccui_realtime_expanding.csv"
 FIXED_FILE = PROCESSED_DIR / "ccui_realtime_fixedbase.csv"
-CONS_FILE = RAW_DIR / "Householdconsumption.csv"
+CONS_FILE = RAW_DIR / "HouseholdConsumptionStatsCan.csv"
+FIRST_FORECAST = pd.Timestamp(BASE_END) + pd.offsets.QuarterBegin(startingMonth=1)
 
 HORIZONS = [1, 2, 4]
 LAGS = 2            # lags of consumption growth in the baseline AR
-CCUI_LAG = 1        # publication lag of the CCUI in quarters
+CCUI_LAG = 1        # assumed publication lag of the CCUI in quarters
 MIN_TRAIN = 10      # minimum training observations for a forecast
 
 CCUI_COLS = {
-    "original": "ccui_original",
+    "full_sample_v2": "ccui_full_sample_v2",
     "expanding": "ccui_expanding",
     "fixed": "ccui_fixed",
 }
+FORECAST_COLS = {name: CCUI_COLS[name] for name in ("expanding", "fixed")}
 LAG_COLS = [f"growth_lag_{i}" for i in range(1, LAGS + 1)]
 
 
 # --- Data ---------------------------------------------------------------------
 def load_data() -> pd.DataFrame:
     def read(path, new_name):
-        return pd.read_csv(path, parse_dates=["date"])[["date", "ccui"]].rename(columns={"ccui": new_name})
+        data = pd.read_csv(path, parse_dates=["date"])
+        required = {"date", "ccui", "household_risk_z"}
+        missing = required - set(data.columns)
+        if missing:
+            raise ValueError(f"{path} is not a household-risk v2 series; missing columns: {sorted(missing)}")
+        return data[["date", "ccui"]].rename(columns={"ccui": new_name})
 
-    orig = read(ORIG_FILE, CCUI_COLS["original"])
+    orig = read(ORIG_FILE, CCUI_COLS["full_sample_v2"])
     exp = read(EXPANDING_FILE, CCUI_COLS["expanding"])
     fix = read(FIXED_FILE, CCUI_COLS["fixed"])
     cons = load_consumption(CONS_FILE)
+    if cons["date"].duplicated().any() or not cons["date"].is_monotonic_increasing:
+        raise ValueError("Consumption data must have unique, increasing quarterly dates")
+    expected_dates = pd.date_range(cons["date"].min(), cons["date"].max(), freq="QS")
+    if not pd.DatetimeIndex(cons["date"]).equals(expected_dates):
+        raise ValueError("Consumption data must contain every quarter for lag and horizon calculations")
+    cons["growth_qoq_ann"] = ((cons["consumption"] / cons["consumption"].shift(1)) ** 4 - 1) * 100
 
-    df = (cons.merge(orig, on="date", how="left")
-              .merge(exp, on="date", how="left")
-              .merge(fix, on="date", how="left")
+    df = (cons.merge(orig, on="date", how="left", validate="one_to_one")
+              .merge(exp, on="date", how="left", validate="one_to_one")
+              .merge(fix, on="date", how="left", validate="one_to_one")
               .sort_values("date").reset_index(drop=True))
 
-    start = df.loc[df[CCUI_COLS["original"]].notna(), "date"].min()
+    start = df.loc[df[CCUI_COLS["full_sample_v2"]].notna(), "date"].min()
+    if pd.isna(start):
+        raise ValueError("No household-risk v2 index observations overlap consumption data")
 
     # Lags of the target, forward targets
     for i in range(1, LAGS + 1):
@@ -169,11 +185,12 @@ def dm_pvalue(base: pd.DataFrame, alt: pd.DataFrame, h: int) -> float:
 
 def compare_models(df: pd.DataFrame, h: int, exclude_covid: bool):
     fc = {"baseline": rolling_forecast(df, h, None, exclude_covid)}
-    for name, col in CCUI_COLS.items():
+    for name, col in FORECAST_COLS.items():
         fc[name] = rolling_forecast(df, h, col, exclude_covid)
 
     # Score every model on the same dates
     common = set.intersection(*[set(f["date"]) for f in fc.values()])
+    common = {date for date in common if date >= FIRST_FORECAST}
     if not common:
         return None, fc
     fc = {n: f[f["date"].isin(common)].sort_values("date").reset_index(drop=True) for n, f in fc.items()}
@@ -197,14 +214,14 @@ def plot_forecasts(fc: dict, h: int, tag: str) -> None:
     for name, f in fc.items():
         ax.plot(f["target_date"], f["pred"], lw=1.6, ls="--" if name != "baseline" else "-", label=name)
     ax.axhline(0, color="grey", lw=0.8)
-    ax.set_title(f"{h}-quarter-ahead forecasts of real consumption growth ({tag})")
+    ax.set_title(f"CCUI v2: {h}-quarter-ahead consumption forecasts ({tag})")
     ax.set_ylabel("q/q annualized growth (%)")
     ax.set_xlabel("Target quarter")
     ax.legend(fontsize=13)
     ax.grid(True, alpha=0.3)
     plt.tight_layout()
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    path = FIG_DIR / f"forecast_h{h}_{tag.replace(' ', '_').replace('-', '')}.png"
+    path = FIG_DIR / f"ccui_v2_consumption_forecast_h{h}_{tag.replace(' ', '_').replace('-', '')}.png"
     plt.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
     print(f"  plot saved: {path}")
@@ -217,7 +234,10 @@ if __name__ == "__main__":
 
     df = load_data()
     print(f"Sample: {df['date'].min().date()} to {df['date'].max().date()}  ({len(df)} quarters)")
-    print(f"CCUI publication lag: {CCUI_LAG} quarter(s); baseline AR({LAGS}); min train obs: {MIN_TRAIN}")
+    print(f"Assumed CCUI lag: {CCUI_LAG} quarter(s); baseline AR({LAGS}); min train obs: {MIN_TRAIN}")
+    print(f"Forecast origins start no earlier than {FIRST_FORECAST.date()}, after fixed-baseline calibration.")
+    print("Current-vintage pseudo-out-of-sample analysis; not a historical release-aware backtest.")
+    print("The full-sample v2 index is included in descriptive regressions only.")
 
     all_in, all_out = [], []
     for tag, excl in [("Full sample", False), ("Ex-COVID", True)]:
@@ -239,7 +259,7 @@ if __name__ == "__main__":
         for h in HORIZONS:
             res, fc = compare_models(df, h, excl)
             if res is None:
-                print(f"\n  h={h}: not enough overlapping forecasts")
+                print(f"\n  h={h}: not enough overlapping forecasts; no comparison or plot produced")
                 continue
             res.insert(0, "sample", tag)
             all_out.append(res)
@@ -247,10 +267,9 @@ if __name__ == "__main__":
             print(res.drop(columns=["sample", "h"]).round(3).to_string(index=False))
             plot_forecasts(fc, h, tag)
 
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    TABLE_DIR.mkdir(parents=True, exist_ok=True)
     if all_in:
-        pd.concat(all_in).to_csv(PROCESSED_DIR / "ccui_insample_results.csv", index=False)
+        pd.concat(all_in).to_csv(TABLE_DIR / "ccui_v2_consumption_insample.csv", index=False)
     if all_out:
-        pd.concat(all_out).to_csv(PROCESSED_DIR / "ccui_forecast_results.csv", index=False)
-    print("\nResults saved to CCUI/data/processed/ccui_insample_results.csv and ccui_forecast_results.csv")
-    print("Plots saved to CCUI/figures/")
+        pd.concat(all_out).to_csv(TABLE_DIR / "ccui_v2_consumption_forecast.csv", index=False)
+    print(f"\nResults saved to {TABLE_DIR}; plots saved to {FIG_DIR}.")

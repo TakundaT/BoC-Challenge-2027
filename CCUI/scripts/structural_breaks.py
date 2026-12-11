@@ -20,31 +20,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-plt.rcParams.update({
-    "font.size": 14,
-    "axes.titlesize": 18,
-    "axes.labelsize": 15,
-    "xtick.labelsize": 13,
-    "ytick.labelsize": 13,
-    "legend.fontsize": 13,
-    "figure.titlesize": 20,
-})
-
 try:
-    from build_ccui import CCUI_Z_COLS, build_ccui, load_epu, load_trends
+    from build_ccuiv2 import CCUI_Z_COLS, build_ccui, load_epu
 except ImportError:
-    from CCUI.scripts.build_ccui import CCUI_Z_COLS, build_ccui, load_epu, load_trends
+    from CCUI.scripts.build_ccuiv2 import CCUI_Z_COLS, build_ccui, load_epu
 
 FIGURES_DIR = Path("CCUI/output/figures")
 TABLES_DIR = Path("CCUI/output/tables")
 ROLL_WINDOW = 8
 TRIM = 0.15
 MAX_BREAKS = 4
-COVID_START = pd.Timestamp("2020-01-01")
+COVID_START = pd.Timestamp("2020-04-01")
 PAIR_LABELS = {
-    ("csce_z", "epu_z"): "CSCE-EPU",
-    ("csce_z", "search_attention_z"): "CSCE-Search",
-    ("epu_z", "search_attention_z"): "EPU-Search",
+    ("household_risk_z", "epu_z"): "Risk-EPU",
 }
 
 
@@ -155,7 +143,7 @@ def plot_breaks(ccui, breakpoints, roll, output_path: Path) -> None:
         ax1.axvline(bp, color="red", ls=":", lw=1.5, label="Breakpoint" if i == 0 else None)
     ax1.set_ylabel("CCUI (raw, standardized units)")
     ax1.set_title("CCUI with Bai-Perron breakpoints (dashed = regime mean)")
-    ax1.legend(loc="upper left", fontsize=13)
+    ax1.legend(loc="upper left")
 
     for col in [c for c in roll.columns if c != "date"]:
         ax2.plot(roll["date"], roll[col], lw=2, label=col)
@@ -165,7 +153,7 @@ def plot_breaks(ccui, breakpoints, roll, output_path: Path) -> None:
     ax2.set_ylim(-1.05, 1.05)
     ax2.set_ylabel(f"Rolling {ROLL_WINDOW}-quarter correlation")
     ax2.set_title("Rolling correlations between CCUI components")
-    ax2.legend(loc="lower left", fontsize=13)
+    ax2.legend(loc="lower left")
     ax2.xaxis.set_major_locator(mdates.YearLocator())
     ax2.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
 
@@ -180,7 +168,7 @@ def main() -> None:
     from data_import import load_data
 
     cleaned = clean_data(extract_aggregate_variables(load_data()))
-    ccui = build_ccui(cleaned, load_epu(), load_trends())
+    ccui = build_ccui(cleaned, load_epu())
 
     ccui, breakpoints, regimes, bic = analyse(ccui)
     roll = rolling_correlations(ccui)
@@ -201,7 +189,7 @@ def main() -> None:
 
     split = covid_split(ccui)
     print("\n" + "=" * 80)
-    print("CORRELATION REGIME CHANGE: PRE- vs POST-COVID (split at 2020Q1)")
+    print("CORRELATION REGIME CHANGE: PRE- vs POST-COVID (split at 2020Q2)")
     print("=" * 80)
     for lab in split.columns:
         pre, post = split.loc["Pre-COVID", lab], split.loc["Post-COVID", lab]

@@ -17,6 +17,13 @@ The command runs the complete **offline** research workflow, builds the charts a
 
 **`output/RUN_README.md` — generated fresh each successful execution.**
 
+When run alongside this repository, the CCUI comparison uses the active
+`../CCUI/data/processed/ccui_index.csv` if present; otherwise it falls back to
+the bundled reference snapshot. Existing CCUI comparison tables and figures
+may therefore reflect an older CCUI version. Regenerate them before presenting
+comparisons with CCUI v2. The CCUI is a comparator, not an input to the CIUI
+index itself. Running the workflow overwrites its generated outputs.
+
 For an optional online download **staging** step:
 
 ```r

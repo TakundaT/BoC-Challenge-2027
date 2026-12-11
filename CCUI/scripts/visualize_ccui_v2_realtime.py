@@ -17,18 +17,8 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import pandas as pd
 
-plt.rcParams.update({
-    "font.size": 14,
-    "axes.titlesize": 18,
-    "axes.labelsize": 15,
-    "xtick.labelsize": 13,
-    "ytick.labelsize": 13,
-    "legend.fontsize": 13,
-    "figure.titlesize": 20,
-})
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from visualize_ccui import load_inflation                                   # noqa: E402
+from visualize_ccui import _qend, load_inflation                            # noqa: E402
 from visualize_realitime_vs_original import (                               # noqa: E402
     COVID, load_consumption, shade_covid, lead_lag_table, zscore,
 )
@@ -72,18 +62,19 @@ def load_expectations() -> tuple[pd.DataFrame | None, str]:
 def _twin(ax, x, y, color, label, ls="-"):
     t = ax.twinx()
     t.plot(x, y, lw=2, color=color, ls=ls, label=label)
-    t.set_ylabel(label, fontsize=15, fontweight="bold", color=color)
+    t.set_ylabel(label, fontsize=10, fontweight="bold", color=color)
     t.tick_params(axis="y", labelcolor=color)
     t.grid(False)
     h1, l1 = ax.get_legend_handles_labels()
     h2, l2 = t.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=13)
+    ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=9)
 
 
 def plot(v2, infl, cons, exp, exp_col, output_dir: Path = FIG_DIR) -> None:
     df = v2.merge(infl, on="date", how="left").merge(cons, on="date", how="left")
     if exp is not None:
         df = df.merge(exp, on="date", how="left")
+    df = _qend(df)
 
     n = 4 if exp is not None else 3
     fig, axes = plt.subplots(n, 1, figsize=(14, 3.8 * n), sharex=True)
@@ -96,17 +87,17 @@ def plot(v2, infl, cons, exp, exp_col, output_dir: Path = FIG_DIR) -> None:
     ax.plot(df["date"], df["epu_z"], lw=1.5, ls="-.", color="#2ca02c", label="EPU (z)")
     ax.axhline(0, color="black", lw=0.8)
     shade_covid(ax)
-    ax.set_ylabel("z-score", fontsize=15, fontweight="bold")
-    ax.set_title("CCUI v2 real-time and its components", fontsize=18, fontweight="bold")
-    ax.legend(loc="upper left", fontsize=13)
+    ax.set_ylabel("z-score", fontsize=10, fontweight="bold")
+    ax.set_title("CCUI v2 real-time and its components", fontsize=12, fontweight="bold")
+    ax.legend(loc="upper left", fontsize=9)
     ax.grid(True, alpha=0.3)
 
     # Panel 2: vs inflation
     ax = axes[1]
     ax.plot(df["date"], df["ccui_v2_realtime_0_100"], lw=2.4, color=blue, label="CCUI v2 real-time (0-100 scale)")
     shade_covid(ax)
-    ax.set_ylabel("CCUI v2", fontsize=15, fontweight="bold")
-    ax.set_title("CCUI v2 real-time vs CPI inflation", fontsize=18, fontweight="bold")
+    ax.set_ylabel("CCUI v2", fontsize=10, fontweight="bold")
+    ax.set_title("CCUI v2 real-time vs CPI inflation", fontsize=12, fontweight="bold")
     ax.grid(True, alpha=0.3)
     _twin(ax, df["date"], df["inflation"], "#d62728", "YoY CPI inflation (%)", "-.")
 
@@ -118,8 +109,8 @@ def plot(v2, infl, cons, exp, exp_col, output_dir: Path = FIG_DIR) -> None:
     ax.plot(df["date"], df["growth_yoy"], lw=2, color="#08519c", label="Real consumption growth, y/y (%)")
     ax.axhline(0, color="black", lw=0.8)
     shade_covid(ax)
-    ax.set_ylabel("Growth (%)", fontsize=15, fontweight="bold")
-    ax.set_title("CCUI v2 real-time vs household consumption growth", fontsize=18, fontweight="bold")
+    ax.set_ylabel("Growth (%)", fontsize=10, fontweight="bold")
+    ax.set_title("CCUI v2 real-time vs household consumption growth", fontsize=12, fontweight="bold")
     ax.grid(True, alpha=0.3)
     _twin(ax, df["date"], df["ccui_v2_realtime_0_100"], blue, "CCUI v2 real-time (rhs)")
 
@@ -128,12 +119,12 @@ def plot(v2, infl, cons, exp, exp_col, output_dir: Path = FIG_DIR) -> None:
         ax = axes[3]
         ax.plot(df["date"], df["expectations"], lw=2, color="#9467bd", label=f"Survey: {exp_col}")
         shade_covid(ax)
-        ax.set_ylabel(exp_col, fontsize=15, fontweight="bold")
-        ax.set_title("CCUI v2 real-time vs inflation expectations", fontsize=18, fontweight="bold")
+        ax.set_ylabel(exp_col, fontsize=10, fontweight="bold")
+        ax.set_title("CCUI v2 real-time vs inflation expectations", fontsize=12, fontweight="bold")
         ax.grid(True, alpha=0.3)
         _twin(ax, df["date"], df["ccui_v2_realtime_0_100"], blue, "CCUI v2 real-time (rhs)")
 
-    axes[-1].set_xlabel("Date", fontsize=15, fontweight="bold")
+    axes[-1].set_xlabel("Date", fontsize=10, fontweight="bold")
     axes[-1].xaxis.set_major_locator(mdates.YearLocator(1))
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     plt.setp(axes[-1].xaxis.get_majorticklabels(), rotation=45)
